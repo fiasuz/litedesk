@@ -7,7 +7,8 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "LiteDesk",
-            path: "LiteDesk"
+            path: "LiteDesk",
+            resources: [.copy("Resources/Fonts")]
         ),
         .testTarget(
             name: "LiteDeskTests",

@@ -1,0 +1,456 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-27T12:00:00+00:00",
+  "title": "Design System: LiteDesk (desktop app)",
+  "extensions": {
+    "colorMeta": {
+      "paper": {
+        "role": "neutral",
+        "displayName": "Notebook Paper",
+        "canonical": "#fbfcfd",
+        "tonalRamp": [
+          "#192633",
+          "#2e455c",
+          "#426385",
+          "#5882ac",
+          "#81a1c0",
+          "#aabfd5",
+          "#cfdbe7",
+          "#eef2f6"
+        ]
+      },
+      "grid": {
+        "role": "neutral",
+        "displayName": "Grid Blue",
+        "canonical": "#dbe6f1",
+        "tonalRamp": [
+          "#152637",
+          "#274563",
+          "#38638f",
+          "#4b82b9",
+          "#77a1ca",
+          "#a3bfdb",
+          "#ccdbeb",
+          "#edf2f8"
+        ]
+      },
+      "margin": {
+        "role": "neutral",
+        "displayName": "Margin Pink",
+        "canonical": "#f2a3b8",
+        "tonalRamp": [
+          "#430919",
+          "#79112d",
+          "#ae1940",
+          "#e02456",
+          "#e85a7f",
+          "#ef8fa9",
+          "#f6c0cf",
+          "#fce9ee"
+        ]
+      },
+      "sheet": {
+        "role": "neutral",
+        "displayName": "Sheet White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#636363",
+          "#828282",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "ink": {
+        "role": "primary",
+        "displayName": "Marker Black",
+        "canonical": "#141414",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#636363",
+          "#828282",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "ink-soft": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#3a3a3a",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#636363",
+          "#828282",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "ink-mute": {
+        "role": "neutral",
+        "displayName": "Faded Ink",
+        "canonical": "#565656",
+        "tonalRamp": [
+          "#262626",
+          "#454545",
+          "#636363",
+          "#828282",
+          "#a1a1a1",
+          "#bfbfbf",
+          "#dbdbdb",
+          "#f2f2f2"
+        ]
+      },
+      "yellow": {
+        "role": "primary",
+        "displayName": "Highlighter Yellow",
+        "canonical": "#ffe84d",
+        "tonalRamp": [
+          "#4c4300",
+          "#8a7800",
+          "#c7ad00",
+          "#ffdf05",
+          "#ffe742",
+          "#ffef80",
+          "#fff6b8",
+          "#fffce5"
+        ]
+      },
+      "pink": {
+        "role": "secondary",
+        "displayName": "Highlighter Pink",
+        "canonical": "#ff6fae",
+        "tonalRamp": [
+          "#4c0021",
+          "#8a003c",
+          "#c70057",
+          "#ff0572",
+          "#ff4295",
+          "#ff80b7",
+          "#ffb8d7",
+          "#ffe5f1"
+        ]
+      },
+      "pink-ink": {
+        "role": "secondary",
+        "displayName": "Pen Raspberry",
+        "canonical": "#c21d61",
+        "tonalRamp": [
+          "#430a21",
+          "#78123c",
+          "#ad1a57",
+          "#df2672",
+          "#e65b94",
+          "#ee90b7",
+          "#f6c1d7",
+          "#fce9f1"
+        ]
+      },
+      "teal": {
+        "role": "tertiary",
+        "displayName": "Highlighter Teal",
+        "canonical": "#2dd4bf",
+        "tonalRamp": [
+          "#0d3f39",
+          "#177267",
+          "#22a595",
+          "#30d5c0",
+          "#62dfcf",
+          "#95e9df",
+          "#c4f3ed",
+          "#eafbf9"
+        ]
+      },
+      "teal-ink": {
+        "role": "tertiary",
+        "displayName": "Deep Teal Pen",
+        "canonical": "#0b6e62",
+        "tonalRamp": [
+          "#07463e",
+          "#0d7d70",
+          "#12b5a1",
+          "#1ce8cf",
+          "#53eedb",
+          "#8bf3e7",
+          "#bef9f1",
+          "#e8fdfa"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "\"LiteDesk\" in the header over the teal swoosh."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Work-panel titles (21px); 22px on the approval card, 19px for the Monitoring title."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Primary and secondary button labels."
+      },
+      "button-small": {
+        "displayName": "Button small",
+        "purpose": "Small utility buttons and language codes."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels and sparkline titles in Faded Ink; metric labels at 13px."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Panel subtitles and the approval message."
+      },
+      "body-small": {
+        "displayName": "Body small",
+        "purpose": "Connect hint and sidebar stat rows."
+      },
+      "metric": {
+        "displayName": "Metric",
+        "purpose": "Ping, FPS, elapsed time, traffic; tabular figures."
+      },
+      "code": {
+        "displayName": "Address",
+        "purpose": "The user's connection address on a teal swipe; 15px on the approval card, 13.5px in the session strip."
+      },
+      "code-input": {
+        "displayName": "Address input",
+        "purpose": "Typed address and its placeholder."
+      }
+    },
+    "shadows": [
+      {
+        "name": "second-stroke-rest",
+        "value": "1.5px #141414 outline at inset 3px -5px -6px 3px, mirrored echo radius",
+        "purpose": "Resting depth on panels, the approval card, and primary/secondary buttons."
+      },
+      {
+        "name": "second-stroke-lifted",
+        "value": "1.5px #141414 outline at inset 5px -8px -9px 5px",
+        "purpose": "Button hover, with translate(-1px,-2px) rotate(-0.6deg)."
+      },
+      {
+        "name": "second-stroke-pressed",
+        "value": "1.5px #141414 outline at inset 1px -2px -3px 1px",
+        "purpose": "Button press, with translate(2px,2px)."
+      },
+      {
+        "name": "paper-wash",
+        "value": "rgba(251,252,253,0.82)",
+        "purpose": "Modal scrim behind the approval card; never a dark dim or blur."
+      },
+      {
+        "name": "focus-dashed-teal",
+        "value": "2.5px dashed #0b6e62 (6 on / 4 off), 7px outside, 8px radius",
+        "purpose": "Keyboard focus on every control."
+      }
+    ],
+    "motion": [
+      {
+        "name": "press",
+        "value": "0.18s ease-out",
+        "purpose": "Button press push and stroke tuck."
+      },
+      {
+        "name": "hover",
+        "value": "0.22s ease-out",
+        "purpose": "Button hover lift, tilt, and stroke spread."
+      },
+      {
+        "name": "mood",
+        "value": "0.2s ease-out opacity",
+        "purpose": "Mascot mood cross-fade."
+      },
+      {
+        "name": "check-draw",
+        "value": "0.45s ease-out stroke trim",
+        "purpose": "Copy check drawing in; reverts after 1.6s."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "none",
+        "purpose": "All of the above switch off under Reduce Motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "window-min-macos",
+        "value": "760x560"
+      },
+      {
+        "name": "window-min-windows",
+        "value": "700x500"
+      },
+      {
+        "name": "content-max",
+        "value": "1040px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one yellow action per work panel (Copy, Connect, Allow), with the second offset pen stroke.",
+      "html": "<button class=\"ds-btn-primary\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8.6 8.4 C 12.4 8.2, 16.3 8.3, 20 8.1 L 20.2 20 C 16.3 20.3, 12.5 20.1, 8.7 20.2 Z M15.5 5.6 L 15.4 3.9 C 11.6 3.7, 7.8 3.9, 4 3.8 L 3.9 15.6 L 5.8 15.7\"/></svg><span>Copy</span></button>",
+      "css": ".ds-btn-primary{font-family:'Shantell Sans','Comic Sans MS',system-ui,sans-serif;font-weight:700;font-size:16px;color:#141414;border:2.5px solid #141414;padding:11px 20px;position:relative;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .22s ease-out;background:#ffe84d;border-radius:255px 14px 225px 14px / 14px 225px 14px 255px;isolation:isolate;}.ds-btn-primary::after{content:'';position:absolute;inset:3px -5px -6px 3px;border:1.5px solid #141414;border-radius:14px 255px 14px 225px / 255px 14px 225px 14px;pointer-events:none;z-index:-1;transition:inset .22s ease-out;}.ds-btn-primary:hover{transform:translate(-1px,-2px) rotate(-.6deg);}.ds-btn-primary:hover::after{inset:5px -8px -9px 5px;}.ds-btn-primary:active{transform:translate(2px,2px);}.ds-btn-primary:active::after{inset:1px -2px -3px 1px;}.ds-btn-primary:focus-visible{outline:2.5px dashed #0b6e62;outline-offset:7px;}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "White-sheet partner to the yellow action (Share, Decline), sketch-alt corners.",
+      "html": "<button class=\"ds-btn-secondary\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M3 11.4 C 9 8.8, 14.9 6.2, 21 3.4 C 19.6 9.3, 18.2 15.1, 16.9 20.9 C 14.6 18.9, 12.4 17, 10.1 15 Z M10.1 15 C 13.6 11.5, 17.2 7.4, 21 3.4 M10.1 15 L 10 20.6 L 12.9 17.5\"/></svg><span>Share</span></button>",
+      "css": ".ds-btn-secondary{font-family:'Shantell Sans','Comic Sans MS',system-ui,sans-serif;font-weight:700;font-size:16px;color:#141414;border:2.5px solid #141414;padding:11px 20px;position:relative;cursor:pointer;display:inline-flex;align-items:center;gap:8px;transition:transform .22s ease-out;background:#fff;border-radius:14px 240px 18px 200px / 200px 18px 240px 14px;isolation:isolate;}.ds-btn-secondary::after{content:'';position:absolute;inset:3px -5px -6px 3px;border:1.5px solid #141414;border-radius:230px 16px 210px 14px / 14px 210px 16px 230px;pointer-events:none;z-index:-1;transition:inset .22s ease-out;}.ds-btn-secondary:hover{transform:translate(-1px,-2px) rotate(-.6deg);}.ds-btn-secondary:hover::after{inset:5px -8px -9px 5px;}.ds-btn-secondary:active{transform:translate(2px,2px);}.ds-btn-secondary:active::after{inset:1px -2px -3px 1px;}.ds-btn-secondary:focus-visible{outline:2.5px dashed #0b6e62;outline-offset:7px;}"
+    },
+    {
+      "name": "Small Button",
+      "kind": "button",
+      "refersTo": "button-end-session",
+      "description": "Single-stroke utility button; End session variant in Pen Raspberry.",
+      "html": "<button class=\"ds-btn-small\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\"><path d=\"M5.8 5.6 C 10.1 10, 14.1 14.2, 18.5 18.7 M18.3 5.4 C 14 9.8, 10 14.2, 5.6 18.5\"/></svg><span>End session</span></button>",
+      "css": ".ds-btn-small{font-family:'Shantell Sans','Comic Sans MS',system-ui,sans-serif;font-weight:600;font-size:13.5px;color:#c21d61;background:#fff;border:2px solid #141414;border-radius:255px 14px 225px 14px / 14px 225px 14px 255px;padding:6px 12px;display:inline-flex;align-items:center;gap:6px;cursor:pointer;transition:transform .18s ease-out;}.ds-btn-small:hover{transform:translate(-1px,-1px);}.ds-btn-small:active{transform:translate(1px,1px);}.ds-btn-small:focus-visible{outline:2.5px dashed #0b6e62;outline-offset:7px;}"
+    },
+    {
+      "name": "Address Input",
+      "kind": "input",
+      "refersTo": "input-address",
+      "description": "Single-stroke sketch-alt field for pasting someone's address, JetBrains Mono.",
+      "html": "<input class=\"ds-input-address\" placeholder=\"e.g. 123456-xxxx\" aria-label=\"Connection address\">",
+      "css": ".ds-input-address{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:16px;color:#141414;background:#fff;border:2.5px solid #141414;border-radius:14px 240px 18px 200px / 200px 18px 240px 14px;padding:11px 14px;width:280px;outline:none;}.ds-input-address::placeholder{color:#565656;}.ds-input-address:focus-visible{outline:2.5px dashed #0b6e62;outline-offset:7px;}"
+    },
+    {
+      "name": "Language Switch",
+      "kind": "nav",
+      "refersTo": "lang-toggle-active",
+      "description": "UZ/RU/EN codes in one single-stroke box; active code on a yellow swipe.",
+      "html": "<div class=\"ds-lang\"><button class=\"ds-lang-code is-active\">UZ</button><button class=\"ds-lang-code\">RU</button><button class=\"ds-lang-code\">EN</button></div>",
+      "css": ".ds-lang{display:inline-flex;gap:2px;padding:3px 6px;background:#fff;border:2px solid #141414;border-radius:255px 14px 225px 14px / 14px 225px 14px 255px;}.ds-lang-code{font-family:'Shantell Sans','Comic Sans MS',system-ui,sans-serif;font-weight:700;font-size:13.5px;color:#565656;background:none;border:0;padding:4px 10px;cursor:pointer;}.ds-lang-code:hover{color:#141414;}.ds-lang-code.is-active{color:#141414;background:linear-gradient(transparent 30%,#ffe84d 30%,#ffe84d 90%,transparent 90%);}.ds-lang-code:focus-visible{outline:2.5px dashed #0b6e62;outline-offset:7px;}"
+    },
+    {
+      "name": "Connection Address",
+      "kind": "chip",
+      "refersTo": "code",
+      "description": "Mono address split after each hyphen; each wrapped line carries its own teal swipe.",
+      "html": "<div class=\"ds-address\"><span>482913-</span><span>quiet-</span><span>river-</span><span>maple-</span><span>lantern</span></div>",
+      "css": ".ds-address{display:flex;flex-wrap:wrap;row-gap:6px;max-width:260px;font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:600;font-size:19px;color:#141414;}.ds-address span{background:linear-gradient(transparent 22%,#2dd4bf 22%,#2dd4bf 94%,transparent 94%);border-radius:3px 8px 4px 9px;padding:0 4px;margin-right:-8px;}"
+    },
+    {
+      "name": "Work Panel",
+      "kind": "card",
+      "refersTo": "card-panel",
+      "description": "Home-screen panel: sheet fill, sketch corners, second stroke, title + subtitle, one yellow action.",
+      "html": "<section class=\"ds-panel\"><h3 class=\"ds-panel-title\">My address</h3><p class=\"ds-panel-sub\">Send this address and they can connect to you</p></section>",
+      "css": ".ds-panel{position:relative;isolation:isolate;background:#fff;border:2.5px solid #141414;border-radius:255px 14px 225px 14px / 14px 225px 14px 255px;padding:26px;width:340px;}.ds-panel::after{content:'';position:absolute;inset:3px -5px -6px 3px;border:1.5px solid #141414;border-radius:14px 255px 14px 225px / 255px 14px 225px 14px;z-index:-1;}.ds-panel-title{margin:0;font-family:'Shantell Sans','Comic Sans MS',system-ui,sans-serif;font-weight:800;font-size:21px;color:#141414;}.ds-panel-sub{margin:4px 0 0;font-family:'Golos Text',system-ui,sans-serif;font-size:13.5px;color:#3a3a3a;}"
+    },
+    {
+      "name": "Session Strip",
+      "kind": "custom",
+      "refersTo": "session-strip",
+      "description": "52px sheet-white bar over the remote screen with live dot, host, tabular metrics, End session; closed by a wavy ink rule.",
+      "html": "<div class=\"ds-strip\"><span class=\"ds-dot\"></span><span class=\"ds-strip-host\">lucky-ott…flare.com</span><span class=\"ds-strip-metrics\"><b>Ping</b> 41 ms <b>FPS</b> 11 <b>Time</b> 00:12:36</span></div>",
+      "css": ".ds-strip{position:relative;display:flex;align-items:center;gap:10px;height:52px;padding:0 18px;background:#fff;}.ds-strip::after{content:'';position:absolute;left:0;right:0;bottom:-2px;height:4px;background:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='4'%3E%3Cpath d='M0 2 Q11.5 0.4 23 2 T46 2' fill='none' stroke='%23141414' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E\") repeat-x;}.ds-dot{width:12px;height:12px;border-radius:9999px;background:#2dd4bf;border:2px solid #141414;box-sizing:border-box;}.ds-strip-host{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:600;font-size:13.5px;color:#141414;}.ds-strip-metrics{margin-left:auto;font-family:'Golos Text',system-ui,sans-serif;font-weight:600;font-size:13.5px;font-variant-numeric:tabular-nums;color:#141414;}.ds-strip-metrics b{font-family:'Shantell Sans','Comic Sans MS',system-ui,sans-serif;font-weight:600;font-size:13px;color:#565656;margin:0 5px 0 14px;}"
+    },
+    {
+      "name": "Sparkline Box",
+      "kind": "custom",
+      "refersTo": "sparkline-box",
+      "description": "Monitoring-sidebar graph: label/value row over a single-stroke sketch box with a round-capped line.",
+      "html": "<div class=\"ds-spark\"><div class=\"ds-spark-head\"><span>Ping</span><b>41 ms</b></div><div class=\"ds-spark-box\"><svg viewBox=\"0 0 200 44\" preserveAspectRatio=\"none\" width=\"100%\" height=\"44\"><polyline points=\"0,30 20,10 40,14 60,32 80,28 100,8 120,18 140,36 160,24 180,6 200,12\" fill=\"none\" stroke=\"#141414\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg></div></div>",
+      "css": ".ds-spark{width:220px;}.ds-spark-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;}.ds-spark-head span{font-family:'Shantell Sans','Comic Sans MS',system-ui,sans-serif;font-weight:600;font-size:14px;color:#565656;}.ds-spark-head b{font-family:'Golos Text',system-ui,sans-serif;font-weight:600;font-size:16px;font-variant-numeric:tabular-nums;color:#141414;}.ds-spark-box{background:#fff;border:2px solid #141414;border-radius:255px 14px 225px 14px / 14px 225px 14px 255px;padding:8px 10px;height:60px;box-sizing:border-box;}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Family Tech Person's Notebook Page, Kept Open on the Desk",
+    "overview": "**Creative North Star: \"The Family Tech Person's Notebook Page, Kept Open on the Desk\"**\n\nThis system inherits the landing's world wholesale; `/landing/DESIGN.md` is its authority, and this file records how that world was translated for an Operate surface in the native macOS (SwiftUI) and Windows (WPF) clients. The window is the same squared notebook page: near-white paper with a pale blue 24px grid and a pink margin rule, Marker Black boxes drawn around everything, three highlighters marking what matters. The address you send sits on a teal swipe, the yes you give is a yellow box, and the cursor mascot in the header shows what the hosting side is doing.\n\nThe translation is about holding still. The landing tilts, scribbles, and draws itself on as you scroll; the app is something people work in for minutes at a time, so panels never rotate, type sizes are fixed points instead of fluid clamps, there is exactly one yellow action per work panel, and motion is limited to 150-250ms press and hover nudges, the Copy check drawing in, and mascot mood swaps. The doodle vocabulary is reduced to what a working window needs: six 24px icons, the swoosh, the swipe, dashed and wavy rules, and the mascot.\n\nThe macOS client is the verified reference. The Windows client mirrors the same tokens and drawn components (`Views/Notebook.cs`, `App.xaml`) but has not been compiled or rendered; treat its fidelity as unverified until it is built and screenshotted.",
+    "keyCharacteristics": [
+      "Squared-notebook paper (24px grid, 2px pink margin rule at 32px from the left) behind the home screen and the monitoring sidebar.",
+      "Two equal-height sketch panels on the home screen, alternating sketch and sketch-alt corners, each with the second offset pen stroke.",
+      "Fixed point sizes from bundled static font instances; no fluid or Dynamic Type scaling.",
+      "One yellow action per work panel; secondary actions are white sheets with the same drawn outline.",
+      "The cursor mascot's mood reports host state in the header and on the approval card.",
+      "Numbers in Golos Text with tabular figures; JetBrains Mono only for connection addresses."
+    ],
+    "rules": [
+      {
+        "name": "The Three Highlighters Rule",
+        "body": "Inherited from the landing: yellow, pink, and teal (plus pink-ink and teal-ink) are the only chromatic colors. The remote screen's own black letterbox is the one exception, because it frames someone else's pixels.",
+        "section": "colors"
+      },
+      {
+        "name": "The Highlighter Is Not Ink Rule",
+        "body": "Inherited: teal and highlighter pink are fills and strokes, never text. Text on any swipe is Marker Black; pink text is always Pen Raspberry.",
+        "section": "colors"
+      },
+      {
+        "name": "The One Yellow Per Panel Rule",
+        "body": "Each work panel (My address, Connect, the approval card) carries exactly one yellow-filled button. Its partner (Share, Decline) is a white sheet with the sketch-alt outline; small utility buttons are never yellow.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed Scale Rule",
+        "body": "Every size is a fixed point value from the hierarchy above, set through the static font helpers (`Font.marker / .prose / .address` on macOS, the `MarkerFont / ProseFont / AddressFont` families on Windows). No fluid clamps, no system text styles, no system font fallback in shipped views.",
+        "section": "typography"
+      },
+      {
+        "name": "The Marker Speaks, Print Explains Rule",
+        "body": "Inherited: Shantell for anything a person would scribble, Golos for sentences. Numbers are Golos with tabular figures, never Shantell and never Mono.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Is Evidence Rule",
+        "body": "Inherited: JetBrains Mono appears only for connection addresses (shown, requested, or typed).",
+        "section": "typography"
+      },
+      {
+        "name": "The Still Page Rule",
+        "body": "Panels, cards, and the approval modal never rotate. The only tilt in the app is the landing's -0.6deg hover lean on primary and secondary buttons.",
+        "section": "layout"
+      },
+      {
+        "name": "The Drawn Depth Rule",
+        "body": "Inherited: depth is always a second pen line. Small controls (small buttons, the language switch, the address input, sparkline boxes) stay single-stroke at 2-2.5px.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Paper Wash Rule",
+        "body": "The modal scrim is Notebook Paper at 82% opacity over the page, never a dark dim or blur; the grid and panels fade behind it and the approval card stays the only full-ink object.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Dashed Teal Focus Rule",
+        "body": "Keyboard focus on every control is a 2.5px dashed Deep Teal Pen outline (6 on / 4 off), 7px outside the control, 8px corner radius. The system focus ring is switched off where the platform allows.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do keep the 24px grid visible behind the home screen and sidebar, with the 2px pink margin rule on the home screen.",
+      "Do draw every container and button with the sketch or sketch-alt radius and a 2.5px ink border, alternating between neighbours.",
+      "Do give each work panel exactly one yellow action and make its partner a white sheet.",
+      "Do set type from the bundled static instances at the fixed sizes in the hierarchy.",
+      "Do show numbers in Golos with tabular figures and addresses in JetBrains Mono on a teal swipe, wrapping per hyphen segment.",
+      "Do let the mascot's mood carry host state, and use the dashed Deep Teal Pen outline for every keyboard focus.",
+      "Do keep motion to 150-250ms press/hover nudges, the drawn Copy check, and mood cross-fades, all switched off under Reduce Motion."
+    ],
+    "donts": [
+      "Don't rotate panels, cards, or the approval modal.",
+      "Don't dim the window with black or blur behind a modal; wash it with paper.",
+      "Don't introduce blue, navy, purple, gradients, glass, or blurred shadows.",
+      "Don't use teal or highlighter pink as text, or put a second yellow button in a panel.",
+      "Don't use JetBrains Mono for numbers, versions, or anything but connection addresses.",
+      "Don't fall back to system fonts or system text styles in shipped views.",
+      "Don't use true rectangles or straight hairline dividers; lines dash or wobble.",
+      "Don't add a dark mode; the world is paper."
+    ]
+  }
+}

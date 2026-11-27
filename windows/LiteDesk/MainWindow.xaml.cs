@@ -28,6 +28,8 @@ public partial class MainWindow : Window
         NavigateHome();
     }
 
+    public bool ConnectionRequestPending => ConnectionRequestOverlay.Visibility == Visibility.Visible;
+
     public void NavigateHome() => Navigate(new HomeView(this));
 
     public void NavigateToSession(ViewerClient client, string host) => Navigate(new ViewerView(this, client, host));
@@ -43,18 +45,21 @@ public partial class MainWindow : Window
         {
             ConnectionRequestAddressText.Text = address ?? "—";
             ConnectionRequestOverlay.Visibility = Visibility.Visible;
+            (ContentHost.Content as HomeView)?.RefreshMascot();
         });
     }
 
     private void ApproveConnectionButton_Click(object sender, RoutedEventArgs e)
     {
         ConnectionRequestOverlay.Visibility = Visibility.Collapsed;
+        (ContentHost.Content as HomeView)?.RefreshMascot();
         Server.ApproveConnection();
     }
 
     private void DeclineConnectionButton_Click(object sender, RoutedEventArgs e)
     {
         ConnectionRequestOverlay.Visibility = Visibility.Collapsed;
+        (ContentHost.Content as HomeView)?.RefreshMascot();
         Server.DeclineConnection();
     }
 }

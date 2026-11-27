@@ -127,15 +127,15 @@ public sealed class LocalizationManager : INotifyPropertyChanged
         },
         ["Home.Connect.Button"] = new()
         {
-            [AppLanguage.Uz] = "ULANISH",
-            [AppLanguage.Ru] = "ПОДКЛЮЧИТЬСЯ",
-            [AppLanguage.En] = "CONNECT",
+            [AppLanguage.Uz] = "Ulanish",
+            [AppLanguage.Ru] = "Подключиться",
+            [AppLanguage.En] = "Connect",
         },
         ["Home.Connect.Connecting"] = new()
         {
-            [AppLanguage.Uz] = "ULANMOQDA...",
-            [AppLanguage.Ru] = "ПОДКЛЮЧЕНИЕ...",
-            [AppLanguage.En] = "CONNECTING...",
+            [AppLanguage.Uz] = "Ulanmoqda...",
+            [AppLanguage.Ru] = "Подключение...",
+            [AppLanguage.En] = "Connecting...",
         },
         ["Home.Connect.Disclaimer"] = new()
         {

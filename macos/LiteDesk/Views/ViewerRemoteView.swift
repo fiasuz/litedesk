@@ -1,8 +1,8 @@
 import SwiftUI
 import AppKit
 
-/// Design screen "02 Faol seans" — header with live ping/FPS/duration, the
-/// remote surface, and a "Kuzatuv" (monitoring) sidebar with real sparklines.
+/// Active session: a sheet-white strip with live ping/FPS/duration and End
+/// session, the remote surface, and the monitoring sidebar on notebook paper.
 struct ViewerRemoteView: View {
     @ObservedObject var session: ViewerSession
     @EnvironmentObject var loc: LocalizationManager
@@ -21,39 +21,48 @@ struct ViewerRemoteView: View {
 
     private var header: some View {
         HStack(spacing: 20) {
-            HStack(spacing: 8) {
-                Circle().fill(Palette.ok).frame(width: 8, height: 8)
-                Text(session.connectedHost.isEmpty ? loc.t(.connectedBadge) : session.connectedHost)
-                    .heading(15)
-                    .lineLimit(1)
-            }
-
-            Spacer()
-
-            HStack(spacing: 18) {
-                statPair(loc.t(.pingLabel), session.pingMs.map { String(format: "%.0f ms", $0) } ?? "—")
-                statPair(loc.t(.fpsLabel), String(format: "%.0f", session.incomingFps))
-                TimelineView(.periodic(from: session.connectedAt ?? Date(), by: 1)) { context in
-                    statPair(loc.t(.timeLabel), Self.elapsed(since: session.connectedAt, now: context.date))
+            HStack(spacing: 10) {
+                LiveDot()
+                if session.connectedHost.isEmpty {
+                    Text(loc.t(.connectedBadge))
+                        .font(.marker(15, .bold))
+                } else {
+                    Text(session.connectedHost)
+                        .font(.address(13.5))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
                 }
             }
-            .font(.system(size: 12))
-            .foregroundColor(Palette.subtitle)
 
-            Button(loc.t(.sessionEndButton), action: onDisconnect)
-                .buttonStyle(.blueprintSecondary)
+            Spacer(minLength: 12)
+
+            HStack(spacing: 18) {
+                MetricText(label: loc.t(.pingLabel), value: session.pingMs.map { String(format: "%.0f ms", $0) } ?? "—")
+                MetricText(label: loc.t(.fpsLabel), value: String(format: "%.0f", session.incomingFps))
+                TimelineView(.periodic(from: session.connectedAt ?? Date(), by: 1)) { context in
+                    MetricText(label: loc.t(.timeLabel), value: Self.elapsed(since: session.connectedAt, now: context.date))
+                }
+            }
+
+            Button(action: onDisconnect) {
+                HStack(spacing: 6) {
+                    DoodleIcon(doodle: .cross, size: 14)
+                    Text(loc.t(.sessionEndButton))
+                }
+                .foregroundColor(Notebook.pinkInk)
+            }
+            .buttonStyle(.marker(.small))
         }
         .padding(.horizontal, 18)
-        .frame(height: 48)
-        .background(Palette.card)
-        .overlay(Rectangle().fill(Palette.border).frame(height: 1), alignment: .bottom)
-    }
-
-    private func statPair(_ label: String, _ value: String) -> some View {
-        HStack(spacing: 5) {
-            Text(label)
-            Text(value).foregroundColor(Palette.text).fontWeight(.semibold)
+        .frame(height: 52)
+        .background(Notebook.sheet)
+        .overlay(alignment: .bottom) {
+            WavyRule()
+                .stroke(Notebook.ink, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .frame(height: 4)
+                .offset(y: 2)
         }
+        .zIndex(1)
     }
 
     private static func elapsed(since start: Date?, now: Date) -> String {
@@ -63,60 +72,80 @@ struct ViewerRemoteView: View {
     }
 
     private var monitoringSidebar: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(loc.t(.monitoringTitle)).eyebrow(11).foregroundColor(Palette.accent)
+        VStack(alignment: .leading, spacing: 20) {
+            Text(loc.t(.monitoringTitle))
+                .font(.marker(19, .extraBold))
+                .swoosh()
 
             metricGraph(
                 title: loc.t(.pingLabel),
                 value: session.pingMs.map { String(format: "%.0f ms", $0) } ?? "—",
                 history: session.pingHistory,
-                color: DesignPalette.accent
+                color: Notebook.ink,
+                variant: .a
             )
             metricGraph(
                 title: loc.t(.fpsLabel),
                 value: String(format: "%.0f", session.incomingFps),
                 history: session.fpsHistory,
-                color: DesignPalette.accent400
+                color: Notebook.tealInk,
+                variant: .b
             )
 
-            Rectangle().fill(Palette.border).frame(height: 1)
+            DashedRule()
 
-            statRow(loc.t(.fpsLabel), String(format: "%.0f", session.incomingFps))
-            statRow(loc.t(.trafficLabel), String(format: "%.2f Mb/s", session.incomingKbps / 1000))
+            VStack(spacing: 10) {
+                statRow(loc.t(.fpsLabel), String(format: "%.0f", session.incomingFps))
+                statRow(loc.t(.trafficLabel), String(format: "%.2f Mb/s", session.incomingKbps / 1000))
+            }
 
             Spacer()
         }
-        .padding(16)
+        .padding(20)
         .frame(width: 260)
-        .background(Palette.card)
-        .overlay(Rectangle().fill(Palette.border).frame(width: 1), alignment: .leading)
+        .background(NotebookPaper(showsMargin: false))
+        .overlay(alignment: .leading) {
+            Rectangle().fill(Notebook.ink).frame(width: 2.5).ignoresSafeArea()
+        }
     }
 
-    private func metricGraph(title: String, value: String, history: [Double], color: Color) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(title).font(.system(size: 12)).foregroundColor(Palette.subtitle)
+    private func metricGraph(title: String, value: String, history: [Double], color: Color, variant: SketchVariant) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .font(.marker(14, .semibold))
+                    .foregroundColor(Notebook.inkMute)
                 Spacer()
-                Text(value).heading(15)
+                Text(value)
+                    .font(.prose(16, .semibold))
+                    .monospacedDigit()
             }
             SparklineView(values: history, color: color)
-                .frame(height: 44)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .frame(height: 60)
+                .sketchBox(variant: variant, echo: nil, lineWidth: 2)
         }
     }
 
     private func statRow(_ label: String, _ value: String) -> some View {
         HStack {
-            Text(label).font(.system(size: 12)).foregroundColor(Palette.subtitle)
+            Text(label)
+                .font(.prose(13))
+                .foregroundColor(Notebook.inkMute)
             Spacer()
-            Text(value).font(.system(size: 12, weight: .semibold))
+            Text(value)
+                .font(.prose(13, .semibold))
+                .monospacedDigit()
         }
     }
 }
 
-/// Simple normalized line chart over the last ~60 one-second samples.
+/// Simple normalized line chart over the last ~60 one-second samples, drawn
+/// as a round-capped marker stroke.
 private struct SparklineView: View {
     let values: [Double]
-    var color: Color = DesignPalette.accent
+    var color: Color = Notebook.ink
 
     var body: some View {
         GeometryReader { geo in
@@ -137,10 +166,11 @@ private struct SparklineView: View {
                     }
                 }
             }
-            .stroke(color, lineWidth: 1.5)
+            .stroke(color, style: StrokeStyle(lineWidth: 2.2, lineCap: .round, lineJoin: .round))
         }
     }
 }
+
 
 /// Bridges the AppKit RemoteSurfaceView (frame rendering + raw mouse capture)
 /// into SwiftUI. Frames and mouse events flow through direct closures/delegate

@@ -144,14 +144,14 @@ enum LocalizedStrings {
             .en: "e.g. 123456-xxxx",
         ],
         .connectButton: [
-            .uz: "ULANISH",
-            .ru: "ПОДКЛЮЧИТЬСЯ",
-            .en: "CONNECT",
+            .uz: "Ulanish",
+            .ru: "Подключиться",
+            .en: "Connect",
         ],
         .connectingButton: [
-            .uz: "ULANMOQDA...",
-            .ru: "ПОДКЛЮЧЕНИЕ...",
-            .en: "CONNECTING...",
+            .uz: "Ulanmoqda...",
+            .ru: "Подключение...",
+            .en: "Connecting...",
         ],
         .connectHint: [
             .uz: "Ulanish shifrlangan. Qarshi tomon so'rovni tasdiqlagach ekran ochiladi.",

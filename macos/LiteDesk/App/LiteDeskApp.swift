@@ -17,16 +17,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let localization = LocalizationManager()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NotebookFonts.register()
         let root = RootView().environmentObject(localization).preferredColorScheme(.light)
         let hosting = NSHostingView(rootView: root)
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 980, height: 660),
-            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
         window.title = "LiteDesk"
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
         window.contentView = hosting
         window.center()
         window.makeKeyAndOrderFront(nil)

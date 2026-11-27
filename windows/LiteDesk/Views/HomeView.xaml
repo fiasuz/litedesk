@@ -4,127 +4,140 @@
              xmlns:views="clr-namespace:LiteDesk.Views"
              xmlns:loc="clr-namespace:LiteDesk.Localization">
     <!--
-        Unified "01 Ulanish" screen: language switch + "my address" (host
-        role, always listening) + "connect to other" (viewer role) shown
-        together, plus a permissions panel below — no more mode-select step.
-        See HomeView.xaml.cs.
+        Home screen: "my address" (host role, always listening) and "connect
+        to other" (viewer role) side by side on notebook paper. See
+        HomeView.xaml.cs.
     -->
-    <Grid Background="{StaticResource BgBrush}">
-        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="40">
-            <StackPanel MaxWidth="900" HorizontalAlignment="Center">
+    <Grid Background="Transparent">
+        <Rectangle Width="2" Fill="{StaticResource MarginBrush}" HorizontalAlignment="Left" Margin="32,0,0,0"/>
 
-                <!-- Header + language switch -->
-                <Grid Margin="0,0,0,28">
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
-                        <Image Source="/Assets/logo.png" Height="44" Stretch="Uniform"/>
-                    </StackPanel>
-                    <ComboBox x:Name="LanguageCombo" HorizontalAlignment="Right" VerticalAlignment="Bottom" Width="150"
-                              SelectionChanged="LanguageCombo_SelectionChanged">
-                        <ComboBoxItem Content="O'zbekcha"/>
-                        <ComboBoxItem Content="Русский"/>
-                        <ComboBoxItem Content="English"/>
-                    </ComboBox>
-                </Grid>
-                <Border Style="{StaticResource Divider}" Margin="0,0,0,32"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <Grid MaxWidth="1040" Margin="60,18,32,36">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
 
-                <!-- 1/2: my address + connect to other, side by side -->
-                <Grid>
+                <!-- Header: mascot (mood = hosting state) + wordmark, language switch -->
+                <DockPanel Grid.Row="0" LastChildFill="False">
+                    <views:MascotView x:Name="HeaderMascot" Mood="Wait" Width="58" Height="66"
+                                      DockPanel.Dock="Left" VerticalAlignment="Center"/>
+                    <Grid DockPanel.Dock="Left" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="LiteDesk" FontFamily="{StaticResource MarkerFont}" FontWeight="ExtraBold"
+                                   FontSize="26" Foreground="{StaticResource InkBrush}" Margin="0,0,0,6"/>
+                        <Path Data="M3 8 C 50 3, 120 2, 197 5" Stretch="Fill" Height="6" VerticalAlignment="Bottom"
+                              Stroke="{StaticResource TealBrush}" StrokeThickness="3"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                    </Grid>
+                    <ListBox x:Name="LanguageCombo" Style="{StaticResource LanguageSwitch}"
+                             DockPanel.Dock="Right" VerticalAlignment="Center"
+                             SelectionChanged="LanguageCombo_SelectionChanged">
+                        <ListBoxItem Content="UZ" AutomationProperties.Name="O'zbekcha"/>
+                        <ListBoxItem Content="RU" AutomationProperties.Name="Русский"/>
+                        <ListBoxItem Content="EN" AutomationProperties.Name="English"/>
+                    </ListBox>
+                </DockPanel>
+
+                <Grid Grid.Row="1" Margin="0,40,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="20"/>
+                        <ColumnDefinition Width="26"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
-                    <!-- 1: my address -->
-                    <views:BlueprintPanel Grid.Column="0" Padding="22" Background="{StaticResource BgBrush}">
+                    <!-- My address -->
+                    <views:SketchBorder Grid.Column="0" Variant="A" Padding="26">
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Border Style="{StaticResource StepBadge}">
-                                    <TextBlock Text="1" Style="{StaticResource StepBadgeText}"/>
-                                </Border>
-                                <StackPanel Margin="12,0,0,0">
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Title]}"
-                                               FontFamily="{StaticResource HeadingFont}" FontSize="18"
-                                               Foreground="{StaticResource TextBrush}"/>
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Subtitle]}"
-                                               FontSize="12" Foreground="{StaticResource SubtitleBrush}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </StackPanel>
+                            <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Title]}"
+                                       Style="{StaticResource PanelTitle}"/>
+                            <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Subtitle]}"
+                                       Style="{StaticResource PanelSubtitle}"/>
 
-                            <views:BlueprintPanel Padding="16" Background="{StaticResource SurfaceBrush}" Margin="0,18,0,0">
-                                <StackPanel>
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Label]}"
-                                               Style="{StaticResource CardLabel}"/>
-                                    <TextBlock x:Name="MyAddressText" FontFamily="{StaticResource HeadingFont}" FontSize="18"
-                                               Foreground="{StaticResource TextBrush}" TextWrapping="Wrap"/>
-                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <Button x:Name="CopyButton" Style="{StaticResource SecondaryButton}" Click="CopyButton_Click"
-                                                IsEnabled="False"
-                                                Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Copy]}"/>
-                                        <Button x:Name="ShareButton" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="ShareButton_Click"
-                                                IsEnabled="False"
-                                                Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Share]}"/>
-                                        <Button x:Name="NewAddressButton" Style="{StaticResource SecondaryButton}" Margin="8,0,0,0" Click="NewAddressButton_Click"
-                                                Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.NewAddress]}"/>
+                            <DockPanel Margin="0,20,0,10">
+                                <Button x:Name="NewAddressButton" Style="{StaticResource SmallButton}" DockPanel.Dock="Right"
+                                        Click="NewAddressButton_Click">
+                                    <StackPanel Orientation="Horizontal">
+                                        <views:DoodleIcon Kind="Refresh" Width="15" Height="15" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.NewAddress]}"
+                                                   Margin="6,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
-                                </StackPanel>
-                            </views:BlueprintPanel>
+                                </Button>
+                                <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Label]}"
+                                           Style="{StaticResource FieldLabel}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            </DockPanel>
 
-                            <StackPanel Margin="0,14,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <Ellipse x:Name="HostStatusDot" Width="8" Height="8" Fill="{StaticResource SubtitleBrush}" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="HostStatusText" FontSize="13" Margin="8,0,0,0"
-                                               Foreground="{StaticResource SubtitleBrush}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                                <StackPanel x:Name="HostStatsPanel" Orientation="Horizontal" Margin="0,8,0,0" Visibility="Collapsed">
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Ping]}"
-                                               FontSize="11" Foreground="{StaticResource SubtitleBrush}" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="HostPingText" Text="—" FontFamily="{StaticResource HeadingFont}"
-                                               FontSize="13" Margin="6,0,16,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Fps]}"
-                                               FontSize="11" Foreground="{StaticResource SubtitleBrush}" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="HostFpsText" Text="—" FontFamily="{StaticResource HeadingFont}"
-                                               FontSize="13" Margin="6,0,16,0" VerticalAlignment="Center"/>
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Time]}"
-                                               FontSize="11" Foreground="{StaticResource SubtitleBrush}" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="HostElapsedText" Text="00:00:00" FontFamily="{StaticResource HeadingFont}"
-                                               FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center"/>
-                                </StackPanel>
+                            <!-- The address wraps at its hyphens; each segment carries its own teal swipe. -->
+                            <WrapPanel x:Name="MyAddressSegments" Visibility="Collapsed"/>
+                            <TextBlock x:Name="MyAddressText" Style="{StaticResource ProseText}" FontSize="14"/>
+
+                            <WrapPanel Margin="0,18,0,0">
+                                <Button x:Name="CopyButton" Style="{StaticResource PrimaryButton}" Click="CopyButton_Click"
+                                        IsEnabled="False" Margin="0,0,12,12">
+                                    <StackPanel Orientation="Horizontal">
+                                        <views:DoodleIcon x:Name="CopyIcon" Kind="Copy" Width="18" Height="18" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Copy]}"
+                                                   Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="ShareButton" Style="{StaticResource SecondaryButton}" Click="ShareButton_Click"
+                                        IsEnabled="False" Margin="0,0,12,12">
+                                    <StackPanel Orientation="Horizontal">
+                                        <views:DoodleIcon Kind="Share" Width="18" Height="18" VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.MyAddress.Share]}"
+                                                   Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </WrapPanel>
+
+                            <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                                <Ellipse x:Name="HostStatusDot" Width="12" Height="12" Fill="{StaticResource SubtitleBrush}"
+                                         Stroke="{StaticResource InkBrush}" StrokeThickness="2" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="HostStatusText" FontFamily="{StaticResource MarkerFont}" FontWeight="Bold"
+                                           FontSize="15" Margin="8,0,0,0" Foreground="{StaticResource InkBrush}"
+                                           VerticalAlignment="Center" TextWrapping="Wrap"/>
                             </StackPanel>
+                            <WrapPanel x:Name="HostStatsPanel" Margin="20,8,0,0" Visibility="Collapsed">
+                                <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Ping]}"
+                                           Style="{StaticResource MetricLabel}"/>
+                                <TextBlock x:Name="HostPingText" Text="—" Style="{StaticResource MetricValue}" Margin="5,0,16,0"/>
+                                <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Fps]}"
+                                           Style="{StaticResource MetricLabel}"/>
+                                <TextBlock x:Name="HostFpsText" Text="—" Style="{StaticResource MetricValue}" Margin="5,0,16,0"/>
+                                <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Time]}"
+                                           Style="{StaticResource MetricLabel}"/>
+                                <TextBlock x:Name="HostElapsedText" Text="00:00:00" Style="{StaticResource MetricValue}" Margin="5,0,0,0"/>
+                            </WrapPanel>
                         </StackPanel>
-                    </views:BlueprintPanel>
+                    </views:SketchBorder>
 
-                    <!-- 2: connect to other -->
-                    <views:BlueprintPanel Grid.Column="2" Padding="22" Background="{StaticResource BgBrush}">
+                    <!-- Connect to another computer -->
+                    <views:SketchBorder Grid.Column="2" Variant="B" Padding="26">
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <Border Style="{StaticResource StepBadge}">
-                                    <TextBlock Text="2" Style="{StaticResource StepBadgeText}"/>
-                                </Border>
-                                <StackPanel Margin="12,0,0,0">
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Title]}"
-                                               FontFamily="{StaticResource HeadingFont}" FontSize="18"
-                                               Foreground="{StaticResource TextBrush}"/>
-                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Subtitle]}"
-                                               FontSize="12" Foreground="{StaticResource SubtitleBrush}" TextWrapping="Wrap"/>
-                                </StackPanel>
-                            </StackPanel>
+                            <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Title]}"
+                                       Style="{StaticResource PanelTitle}"/>
+                            <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Subtitle]}"
+                                       Style="{StaticResource PanelSubtitle}"/>
 
                             <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Label]}"
-                                       Style="{StaticResource CardLabel}" Margin="0,18,0,4"/>
-                            <TextBox x:Name="ConnectAddressBox" FontFamily="{StaticResource HeadingFont}" FontSize="16"/>
+                                       Style="{StaticResource FieldLabel}" Margin="0,20,0,10"/>
+                            <TextBox x:Name="ConnectAddressBox"
+                                     AutomationProperties.Name="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Label]}"/>
 
-                            <Button x:Name="ConnectButton" Style="{StaticResource PrimaryButton}" Margin="0,16,0,0" Click="ConnectButton_Click"
-                                    Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Button]}"/>
-                            <TextBlock x:Name="ConnectStatusText" Margin="0,12,0,0" FontSize="13" TextWrapping="Wrap"
-                                       Foreground="{StaticResource SubtitleBrush}"/>
+                            <Button x:Name="ConnectButton" Style="{StaticResource PrimaryButton}" Margin="0,20,0,0"
+                                    HorizontalAlignment="Stretch" Click="ConnectButton_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Button]}"
+                                               VerticalAlignment="Center"/>
+                                    <views:DoodleIcon Kind="Arrow" Width="18" Height="18" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="ConnectStatusText" Style="{StaticResource ProseText}" Margin="0,12,0,0"/>
                             <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Disclaimer]}"
-                                       FontSize="12" Foreground="{StaticResource FaintTextBrush}" Margin="0,10,0,0" TextWrapping="Wrap"/>
+                                       Style="{StaticResource ProseText}" FontSize="12.5" Margin="0,8,0,0"/>
                         </StackPanel>
-                    </views:BlueprintPanel>
+                    </views:SketchBorder>
                 </Grid>
-
-            </StackPanel>
+            </Grid>
         </ScrollViewer>
     </Grid>
 </UserControl>

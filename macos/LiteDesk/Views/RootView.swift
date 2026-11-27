@@ -4,34 +4,52 @@ struct RootView: View {
     var body: some View {
         HomeView()
             .frame(minWidth: 760, minHeight: 560)
-            .background(Palette.background)
-            .foregroundColor(Palette.text)
+            .background(NotebookPaper().ignoresSafeArea())
+            .foregroundColor(Notebook.ink)
+            .tint(Notebook.tealInk)
+            .modifier(SystemFocusRingOff())
     }
 }
 
-/// Kept as the app-wide color alias so every screen picks up the design
-/// system's palette (see DesignSystem.swift) without touching each call site.
-enum Palette {
-    static let background = DesignPalette.background
-    static let card = DesignPalette.surface
-    static let border = DesignPalette.divider
-    static let text = DesignPalette.text
-    static let subtitle = DesignPalette.textMuted55
-    static let accent = DesignPalette.accent
-    static let ok = DesignPalette.ok
-    static let err = DesignPalette.err
-}
-
-struct FormField<Content: View>: View {
-    let label: String
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label.uppercased())
-                .eyebrow(11)
-                .foregroundColor(Palette.subtitle)
+/// Buttons and the address field draw the landing's dashed focus mark
+/// themselves, so the system focus ring is switched off where possible.
+private struct SystemFocusRingOff: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 14.0, *) {
+            content.focusEffectDisabled()
+        } else {
             content
         }
+    }
+}
+
+/// Title + one-line explanation at the top of each work panel.
+struct PanelTitle: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.marker(21, .extraBold))
+                .foregroundColor(Notebook.ink)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(subtitle)
+                .font(.prose(13.5))
+                .foregroundColor(Notebook.inkSoft)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Marker label above a value or input.
+struct FieldLabel: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.marker(14, .semibold))
+            .foregroundColor(Notebook.inkMute)
     }
 }

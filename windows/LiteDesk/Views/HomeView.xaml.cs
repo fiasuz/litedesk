@@ -23,9 +23,11 @@ public partial class HomeView : UserControl
     private readonly DispatcherTimer _hostPingTimer = new() { Interval = TimeSpan.FromSeconds(2) };
     private readonly DispatcherTimer _hostElapsedTimer = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly System.Diagnostics.Stopwatch _hostSessionStopwatch = new();
+    private readonly DispatcherTimer _copiedTimer = new() { Interval = TimeSpan.FromSeconds(1.6) };
     private string _pin = "";
     private string? _connectionCode;
     private bool _viewerConnected;
+    private bool _addressFailed;
 
     public HomeView(MainWindow window)
     {
@@ -44,6 +46,11 @@ public partial class HomeView : UserControl
 
         _hostPingTimer.Tick += (_, _) => _ = _window.Server.SendPingAsync();
         _hostElapsedTimer.Tick += (_, _) => HostElapsedText.Text = _hostSessionStopwatch.Elapsed.ToString(@"hh\:mm\:ss");
+        _copiedTimer.Tick += (_, _) =>
+        {
+            _copiedTimer.Stop();
+            CopyIcon.Kind = DoodleKind.Copy;
+        };
 
         RefreshHostStatusText();
 
@@ -68,6 +75,7 @@ public partial class HomeView : UserControl
             _window.Tunnel.StateChanged -= OnTunnelStateChanged;
             _hostPingTimer.Stop();
             _hostElapsedTimer.Stop();
+            _copiedTimer.Stop();
         };
     }
 
@@ -78,12 +86,12 @@ public partial class HomeView : UserControl
     private void StartHosting()
     {
         _pin = GenerateRandomPin();
-        MyAddressText.Text = Loc("Home.MyAddress.Opening");
+        ShowAddressStatus(Loc("Home.MyAddress.Opening"), isError: false);
 
         (bool success, string? error) = _window.Server.Start(Port, _pin);
         if (!success)
         {
-            MyAddressText.Text = $"{Loc("Common.Error")}: {error}";
+            ShowAddressStatus($"{Loc("Common.Error")}: {error}", isError: true);
             return;
         }
 
@@ -96,19 +104,19 @@ public partial class HomeView : UserControl
         {
             case TunnelStatus.Running:
                 _connectionCode = BuildConnectionCode(_pin, state.Url!);
-                MyAddressText.Text = _connectionCode;
+                ShowAddress(_connectionCode);
                 CopyButton.IsEnabled = true;
                 ShareButton.IsEnabled = true;
                 break;
             case TunnelStatus.Failed:
                 _connectionCode = null;
-                MyAddressText.Text = $"{Loc("Common.Error")}: {state.Error}";
+                ShowAddressStatus($"{Loc("Common.Error")}: {state.Error}", isError: true);
                 CopyButton.IsEnabled = false;
                 ShareButton.IsEnabled = false;
                 break;
             default:
                 _connectionCode = null;
-                MyAddressText.Text = Loc("Home.MyAddress.Opening");
+                ShowAddressStatus(Loc("Home.MyAddress.Opening"), isError: false);
                 CopyButton.IsEnabled = false;
                 ShareButton.IsEnabled = false;
                 break;
@@ -220,6 +228,52 @@ public partial class HomeView : UserControl
     private void RefreshHostStatusText()
     {
         HostStatusText.Text = _viewerConnected ? Loc("Home.MyAddress.Connected") : Loc("Home.MyAddress.Waiting");
+        RefreshMascot();
+    }
+
+    // The header mascot reports what the hosting side is doing.
+    internal void RefreshMascot()
+    {
+        HeaderMascot.Mood = _window.ConnectionRequestPending ? MascotMood.Wow
+            : _viewerConnected ? MascotMood.Happy
+            : _addressFailed ? MascotMood.Wow
+            : _connectionCode is not null ? MascotMood.Idle
+            : MascotMood.Wait;
+    }
+
+    // Shows the connection code in JetBrains Mono on teal highlighter
+    // swipes, one per hyphen-separated segment so wrapped lines each keep
+    // their own swipe.
+    private void ShowAddress(string code)
+    {
+        _addressFailed = false;
+        MyAddressSegments.Children.Clear();
+        int start = 0;
+        for (int i = 0; i < code.Length; i++)
+        {
+            if (code[i] != '-' && code[i] != '.' && i != code.Length - 1) continue;
+            string segment = code[start..(i + 1)];
+            start = i + 1;
+            MyAddressSegments.Children.Add(new Highlight
+            {
+                Margin = new Thickness(0, 0, -8, 6),
+                Child = new TextBlock { Text = segment, Style = (Style)FindResource("AddressText") },
+            });
+        }
+        System.Windows.Automation.AutomationProperties.SetName(MyAddressSegments, code);
+        MyAddressSegments.Visibility = Visibility.Visible;
+        MyAddressText.Visibility = Visibility.Collapsed;
+        RefreshMascot();
+    }
+
+    private void ShowAddressStatus(string text, bool isError)
+    {
+        _addressFailed = isError;
+        MyAddressSegments.Visibility = Visibility.Collapsed;
+        MyAddressText.Text = text;
+        MyAddressText.Foreground = (Brush)FindResource(isError ? "ErrBrush" : "SubtitleBrush");
+        MyAddressText.Visibility = Visibility.Visible;
+        RefreshMascot();
     }
 
     // Real round-trip time from a ping this side sent — see
@@ -238,12 +292,16 @@ public partial class HomeView : UserControl
 
     private void OnServerError(string message)
     {
-        Dispatcher.Invoke(() => MyAddressText.Text = $"{Loc("Common.Error")}: {message}");
+        Dispatcher.Invoke(() => ShowAddressStatus($"{Loc("Common.Error")}: {message}", isError: true));
     }
 
     private void CopyButton_Click(object sender, RoutedEventArgs e)
     {
-        if (_connectionCode is not null) Clipboard.SetText(_connectionCode);
+        if (_connectionCode is null) return;
+        Clipboard.SetText(_connectionCode);
+        CopyIcon.Kind = DoodleKind.Check;
+        _copiedTimer.Stop();
+        _copiedTimer.Start();
     }
 
     private void ShareButton_Click(object sender, RoutedEventArgs e)

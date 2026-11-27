@@ -4,7 +4,8 @@
         xmlns:views="clr-namespace:LiteDesk.Views"
         xmlns:loc="clr-namespace:LiteDesk.Localization"
         Title="LiteDesk" Height="700" Width="1000" MinHeight="500" MinWidth="700"
-        Background="{StaticResource BgBrush}"
+        Background="{StaticResource PaperBrush}"
+        TextOptions.TextFormattingMode="Ideal"
         WindowStartupLocation="CenterScreen">
     <Grid>
         <ContentControl x:Name="ContentHost"/>
@@ -16,31 +17,33 @@
             session; the host must still be able to answer it either way.
             See MainWindow.xaml.cs.
         -->
-        <Grid x:Name="ConnectionRequestOverlay" Background="#59000000" Visibility="Collapsed">
-            <views:BlueprintPanel Width="340" Padding="20" Background="{StaticResource BgBrush}"
-                                   HorizontalAlignment="Center" VerticalAlignment="Center">
-                <StackPanel>
-                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Title]}"
-                               FontFamily="{StaticResource HeadingFont}" FontSize="17"
-                               Foreground="{StaticResource TextBrush}"/>
-                    <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Message]}"
-                               FontSize="13" Foreground="{StaticResource SubtitleBrush}" TextWrapping="Wrap" Margin="0,10,0,0"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+        <Grid x:Name="ConnectionRequestOverlay" Background="#D1FBFCFD" Visibility="Collapsed">
+            <Grid Width="400" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <views:SketchBorder Variant="A" Padding="28">
+                    <StackPanel>
+                        <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Title]}"
+                                   Style="{StaticResource PanelTitle}" FontSize="22"/>
+                        <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Message]}"
+                                   Style="{StaticResource ProseText}" FontSize="14" Foreground="{StaticResource InkSoftBrush}"
+                                   Margin="0,8,0,0"/>
                         <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.From]}"
-                                   FontSize="11" Foreground="{StaticResource SubtitleBrush}" VerticalAlignment="Center"/>
-                        <TextBlock x:Name="ConnectionRequestAddressText" FontFamily="Consolas" FontSize="12.5"
-                                   Foreground="{StaticResource TextBrush}" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                                   Style="{StaticResource FieldLabel}" Margin="0,18,0,6"/>
+                        <views:Highlight HorizontalAlignment="Left">
+                            <TextBlock x:Name="ConnectionRequestAddressText" Style="{StaticResource AddressText}" FontSize="15"/>
+                        </views:Highlight>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,22,0,0">
+                            <Button x:Name="DeclineConnectionButton" Style="{StaticResource SecondaryButton}"
+                                    Click="DeclineConnectionButton_Click"
+                                    Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Decline]}"/>
+                            <Button x:Name="ApproveConnectionButton" Style="{StaticResource PrimaryButton}" Margin="12,0,0,0"
+                                    Click="ApproveConnectionButton_Click"
+                                    Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Approve]}"/>
+                        </StackPanel>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
-                        <Button x:Name="DeclineConnectionButton" Style="{StaticResource SecondaryButton}"
-                                Click="DeclineConnectionButton_Click"
-                                Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Decline]}"/>
-                        <Button x:Name="ApproveConnectionButton" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
-                                Click="ApproveConnectionButton_Click"
-                                Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[ConnectionRequest.Approve]}"/>
-                    </StackPanel>
-                </StackPanel>
-            </views:BlueprintPanel>
+                </views:SketchBorder>
+                <views:MascotView Mood="Wait" Width="52" Height="59"
+                                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-46,-22,0"/>
+            </Grid>
         </Grid>
     </Grid>
 </Window>

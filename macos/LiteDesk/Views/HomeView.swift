@@ -1,11 +1,10 @@
 import SwiftUI
 import AppKit
 
-/// The app's single persistent screen (design: "01 Ulanish") — hosting is
-/// always live in the background (no explicit "start" step) and the connect
-/// panel sits right next to it, matching the design's two-panel layout. Only
-/// a successful outgoing connection replaces this with the full-screen
-/// "02 Faol seans" view.
+/// The app's single persistent screen — hosting is always live in the
+/// background (no explicit "start" step) and the connect panel sits right
+/// next to it. Only a successful outgoing connection replaces this with the
+/// full-screen session view.
 struct HomeView: View {
     @EnvironmentObject var loc: LocalizationManager
     @StateObject private var hostSession = HostSession()
@@ -39,52 +38,58 @@ struct HomeView: View {
     }
 
     private var mainLayout: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 28) {
-                // zIndex above the panels below: without it, VStack paints
-                // children in layout order, so the language dropdown's
-                // overlay (which visually extends past the header's own
-                // bounds) would be painted *under* the panels that follow
-                // and their text would show through it.
-                header
-                    .zIndex(1)
-                HStack(alignment: .top, spacing: 20) {
-                    MyAddressPanel(session: hostSession, minHeight: panelHeight)
-                        .equalHeight()
-                    ConnectPanel(session: viewerSession, minHeight: panelHeight)
-                        .equalHeight()
+        GeometryReader { geo in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    Spacer(minLength: 0)
+                    header
+                    HStack(alignment: .top, spacing: 26) {
+                        MyAddressPanel(session: hostSession, minHeight: panelHeight)
+                            .equalHeight()
+                        ConnectPanel(session: viewerSession, minHeight: panelHeight)
+                            .equalHeight()
+                    }
+                    .onPreferenceChange(PanelHeightKey.self) { panelHeight = $0 }
+                    .padding(.top, 30)
+                    Spacer(minLength: 36)
+                    Spacer(minLength: 0)
                 }
-                .onPreferenceChange(PanelHeightKey.self) { panelHeight = $0 }
+                .frame(maxWidth: 1040)
+                .frame(maxWidth: .infinity)
+                .padding(.leading, Notebook.marginX + 28)
+                .padding(.trailing, 32)
+                .padding(.top, 14)
+                .frame(minHeight: geo.size.height)
             }
-            .padding(28)
         }
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 16) {
-            logoMark
+        HStack(alignment: .center, spacing: 10) {
+            MascotView(mood: hostMood, size: 58)
+            Text("LiteDesk")
+                .font(.marker(26, .extraBold))
+                .swoosh()
             Spacer()
-            LanguagePicker()
+            LanguageSwitch()
         }
     }
 
-    /// Replaces the old "LITEDESK" wordmark + tagline: the arrow-cursor logo
-    /// on its navy square (DesignPalette.accent900, the design's darkest
-    /// accent tone), matching the same mark used in the Windows client.
-    private var logoMark: some View {
-        ZStack {
-            Rectangle().fill(DesignPalette.accent900)
-            Image(systemName: "cursorarrow")
-                .font(.system(size: 20, weight: .regular))
-                .foregroundColor(.white)
+    /// The mascot in the header reports what the hosting side is doing.
+    private var hostMood: MascotMood {
+        if hostSession.connectionRequestAddress != nil { return .wow }
+        if hostSession.viewerConnected { return .happy }
+        switch hostSession.tunnelState {
+        case .running: return .idle
+        case .failed: return .wow
+        case .idle, .starting: return .wait
         }
-        .frame(width: 44, height: 44)
     }
 }
 
-/// Keeps the "Mening manzilim" / "Boshqa kompyuterga ulanish" cards the same
-/// height as each other even though their content grows independently (e.g.
-/// ping/FPS appearing under the address panel once a viewer connects).
+/// Keeps the two work panels the same height even though their content grows
+/// independently (e.g. ping/FPS appearing under the address once a viewer
+/// connects).
 private struct PanelHeightKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -100,172 +105,192 @@ private extension View {
     }
 }
 
-private struct LanguagePicker: View {
+/// Two-letter language codes in one small drawn box; the active one sits on a
+/// yellow highlighter swipe (same control as the landing page).
+private struct LanguageSwitch: View {
     @EnvironmentObject var loc: LocalizationManager
 
-    @State private var isOpen = false
-
-    // Plain Button + custom overlay list, not SwiftUI's `Menu` — on macOS
-    // `Menu`'s AppKit-backed button chrome (`.menuStyle(.borderlessButton)`)
-    // renders its label in a fixed system color and ignores an explicit
-    // `.foregroundColor` on the label content, which made this control
-    // invisible against the light background. This also matches the
-    // mockup's own custom-drawn dropdown more closely than a native menu.
     var body: some View {
-        Button {
-            isOpen.toggle()
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "globe")
-                Text(loc.language.displayName)
-                Image(systemName: "chevron.down").font(.system(size: 10))
-            }
-            .font(.system(size: 12.5, weight: .medium))
-            .foregroundColor(Palette.text)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .background(Palette.background)
-            .overlay(Rectangle().strokeBorder(Palette.border, lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .overlay(alignment: .topTrailing) {
-            if isOpen {
-                dropdown
-                    .offset(y: 38)
-                    .zIndex(1)
-            }
-        }
-    }
-
-    private var dropdown: some View {
-        VStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(AppLanguage.allCases) { lang in
                 let selected = lang == loc.language
                 Button {
                     loc.language = lang
-                    isOpen = false
                 } label: {
-                    HStack(spacing: 9) {
-                        Circle()
-                            .fill(selected ? Palette.accent : Color.clear)
-                            .overlay(Circle().strokeBorder(Palette.border, lineWidth: selected ? 0 : 1))
-                            .frame(width: 6, height: 6)
-                        Text(lang.displayName)
-                            .font(.system(size: 13.5))
-                            .foregroundColor(Palette.text)
-                        Spacer()
-                        Text(lang.code)
-                            .font(.system(size: 10.5))
-                            .foregroundColor(Palette.subtitle)
-                    }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .frame(width: 190, alignment: .leading)
-                    .background(selected ? DesignPalette.accent100 : Palette.background)
-                    .contentShape(Rectangle())
+                    Text(lang.code)
+                        .font(.marker(13.5, .bold))
+                        .foregroundColor(selected ? Notebook.ink : Notebook.inkMute)
+                        .highlighter(Notebook.yellow, isOn: selected)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(LanguageCodeButtonStyle())
+                .accessibilityLabel(lang.displayName)
+                .accessibilityAddTraits(selected ? .isSelected : [])
             }
         }
-        .padding(6)
-        .background(Palette.background)
-        .blueprintPanel()
-        .shadow(color: Color.black.opacity(0.16), radius: 10, y: 4)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .sketchBox(echo: nil, lineWidth: 2)
     }
 }
 
-/// Design panel "1" — the address others use to reach this computer. Folds
-/// in the former HostRunningView's connected-state readout (ping/FPS) rather
-/// than routing to a separate screen.
+private struct LanguageCodeButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        LanguageCodeButtonBody(configuration: configuration)
+    }
+}
+
+private struct LanguageCodeButtonBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isFocused) private var isFocused
+
+    var body: some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .dashedFocus(isFocused)
+    }
+}
+
+/// The address others use to reach this computer, plus the connected-state
+/// readout (ping/FPS) once someone is viewing this screen.
 private struct MyAddressPanel: View {
     @ObservedObject var session: HostSession
     @EnvironmentObject var loc: LocalizationManager
     var minHeight: CGFloat?
+    @State private var justCopied = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                NumberBadge(number: 1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(loc.t(.myAddressTitle)).heading(18)
-                    Text(loc.t(.myAddressSubtitle))
-                        .font(.system(size: 12))
-                        .foregroundColor(Palette.subtitle)
+        VStack(alignment: .leading, spacing: 20) {
+            PanelTitle(title: loc.t(.myAddressTitle), subtitle: loc.t(.myAddressSubtitle))
+
+            VStack(alignment: .leading, spacing: 10) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .center) {
+                        FieldLabel(text: loc.t(.connectionAddressLabel))
+                            .fixedSize()
+                        Spacer(minLength: 8)
+                        newAddressButton
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        FieldLabel(text: loc.t(.connectionAddressLabel))
+                        newAddressButton
+                    }
                 }
+                addressBody
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text(loc.t(.connectionAddressLabel)).eyebrow(11).foregroundColor(Palette.subtitle)
-                addressBody
-                HStack(spacing: 8) {
-                    Button(loc.t(.copyButton)) { copyCode() }
-                        .buttonStyle(.blueprintPrimary)
-                        .disabled(session.connectionCode == nil)
-                    Button(loc.t(.shareButton)) { shareCode() }
-                        .buttonStyle(.blueprintSecondary)
-                        .disabled(session.connectionCode == nil)
-                    Spacer()
-                    Button(loc.t(.newAddressButton)) { session.regenerate() }
-                        .buttonStyle(.blueprintSecondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    copyButton
+                    shareButton
+                }
+                VStack(alignment: .leading, spacing: 12) {
+                    copyButton
+                    shareButton
                 }
             }
-            .padding(14)
-            .blueprintPanel()
 
             if session.viewerConnected {
                 connectedStatus
             }
 
             if session.screenRecordingNeedsRelaunch {
-                relaunchBanner
+                relaunchNote
             }
 
             if let error = session.errorMessage {
-                Text(error).font(.system(size: 12)).foregroundColor(Palette.err)
+                ErrorText(text: error)
             }
         }
-        .padding(20)
+        .padding(26)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: minHeight, alignment: .top)
-        .blueprintPanel()
+        .sketchBox(variant: .a)
+    }
+
+    private var newAddressButton: some View {
+        Button { session.regenerate() } label: {
+            HStack(spacing: 6) {
+                DoodleIcon(doodle: .refresh, size: 15)
+                Text(loc.t(.newAddressButton))
+            }
+            .fixedSize()
+        }
+        .buttonStyle(.marker(.small))
+    }
+
+    private var copyButton: some View {
+        Button { copyCode() } label: {
+            HStack(spacing: 8) {
+                if justCopied {
+                    DrawnCheck(size: 18)
+                } else {
+                    DoodleIcon(doodle: .copy, size: 18)
+                }
+                Text(loc.t(.copyButton))
+            }
+            .fixedSize()
+        }
+        .buttonStyle(.marker(.primary))
+        .disabled(session.connectionCode == nil)
+    }
+
+    private var shareButton: some View {
+        Button { shareCode() } label: {
+            HStack(spacing: 8) {
+                DoodleIcon(doodle: .share, size: 18)
+                Text(loc.t(.shareButton))
+            }
+            .fixedSize()
+        }
+        .buttonStyle(.marker(.secondary))
+        .disabled(session.connectionCode == nil)
     }
 
     @ViewBuilder
     private var addressBody: some View {
         if let code = session.connectionCode {
-            Text(code).heading(19).foregroundColor(Palette.accent).textSelection(.enabled)
+            AddressText(address: code)
         } else if case .failed(let message) = session.tunnelState {
-            Text(message).font(.system(size: 12)).foregroundColor(Palette.err)
+            ErrorText(text: message)
         } else {
-            Text(loc.t(.tunnelStarting)).font(.system(size: 13)).foregroundColor(Palette.subtitle)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(loc.t(.tunnelStarting))
+                    .font(.prose(14))
+                    .foregroundColor(Notebook.inkMute)
+                DashedRule()
+                    .frame(maxWidth: 260)
+            }
         }
     }
 
     private var connectedStatus: some View {
         HStack(spacing: 16) {
             HStack(spacing: 8) {
-                Circle().fill(Palette.ok).frame(width: 8, height: 8)
-                Text(loc.t(.connectedBadge)).font(.system(size: 12.5)).foregroundColor(Palette.ok)
+                LiveDot()
+                Text(loc.t(.connectedBadge))
+                    .font(.marker(15, .bold))
+                    .highlighter(Notebook.teal)
             }
             if let ping = session.pingMs {
-                Text("\(loc.t(.pingLabel)) \(Int(ping)) ms")
-                    .font(.system(size: 12)).foregroundColor(Palette.subtitle)
+                MetricText(label: loc.t(.pingLabel), value: "\(Int(ping)) ms")
             }
-            Text("\(loc.t(.fpsLabel)) \(Int(session.outgoingFps))")
-                .font(.system(size: 12)).foregroundColor(Palette.subtitle)
+            MetricText(label: loc.t(.fpsLabel), value: "\(Int(session.outgoingFps))")
         }
     }
 
-    private var relaunchBanner: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private var relaunchNote: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            DashedRule()
             Text(loc.t(.screenRecordingRelaunchMessage))
-                .font(.system(size: 12.5))
-                .foregroundColor(Palette.err)
+                .font(.prose(13.5, .medium))
+                .foregroundColor(Notebook.pinkInk)
+                .fixedSize(horizontal: false, vertical: true)
             Button(loc.t(.relaunchButton)) { session.relaunchApp() }
-                .buttonStyle(.blueprintSecondary)
+                .buttonStyle(.marker(.small))
         }
-        .padding(12)
-        .blueprintPanel()
     }
 
     private func copyCode() {
@@ -273,6 +298,8 @@ private struct MyAddressPanel: View {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(code, forType: .string)
+        justCopied = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { justCopied = false }
     }
 
     private func shareCode() {
@@ -284,7 +311,7 @@ private struct MyAddressPanel: View {
     }
 }
 
-/// Design panel "2" — connect out to someone else's address.
+/// Connect out to someone else's address.
 private struct ConnectPanel: View {
     @ObservedObject var session: ViewerSession
     @EnvironmentObject var loc: LocalizationManager
@@ -292,47 +319,63 @@ private struct ConnectPanel: View {
     @State private var code: String = ""
     @State private var statusText: String = ""
     @State private var isConnecting = false
+    @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack(spacing: 12) {
-                NumberBadge(number: 2)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(loc.t(.connectTitle)).heading(18)
-                    Text(loc.t(.connectSubtitle))
-                        .font(.system(size: 12))
-                        .foregroundColor(Palette.subtitle)
-                }
-            }
+        VStack(alignment: .leading, spacing: 20) {
+            PanelTitle(title: loc.t(.connectTitle), subtitle: loc.t(.connectSubtitle))
 
-            FormField(label: loc.t(.connectionCodeLabel)) {
-                TextField(loc.t(.connectionCodePlaceholder), text: $code)
+            VStack(alignment: .leading, spacing: 10) {
+                FieldLabel(text: loc.t(.connectionCodeLabel))
+                TextField("", text: $code)
                     .textFieldStyle(.plain)
-                    .font(.system(size: 16, design: .monospaced))
-                    .padding(10)
-                    .background(DesignPalette.surface)
-                    .blueprintPanel()
+                    .font(.address(16, semibold: false))
+                    .foregroundColor(Notebook.ink)
+                    .focused($fieldFocused)
+                    .onSubmit { connect() }
+                    .accessibilityLabel(loc.t(.connectionCodeLabel))
+                    .overlay(alignment: .leading) {
+                        if code.isEmpty {
+                            Text(loc.t(.connectionCodePlaceholder))
+                                .font(.address(16, semibold: false))
+                                .foregroundColor(Notebook.inkMute)
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 11)
+                    .sketchBox(variant: .b, echo: nil, lineWidth: 2.5)
+                    .dashedFocus(fieldFocused)
             }
 
             if !statusText.isEmpty {
-                Text(statusText).font(.system(size: 12.5)).foregroundColor(Palette.err)
+                ErrorText(text: statusText)
             }
 
-            Button(isConnecting ? loc.t(.connectingButton) : loc.t(.connectButton)) { connect() }
-                .buttonStyle(.blueprintPrimary)
-                .disabled(isConnecting)
+            Button { connect() } label: {
+                HStack(spacing: 10) {
+                    Text(isConnecting ? loc.t(.connectingButton) : loc.t(.connectButton))
+                    if !isConnecting {
+                        DoodleIcon(doodle: .arrow, size: 18)
+                    }
+                }
+            }
+            .buttonStyle(.marker(.primary, fullWidth: true))
+            .disabled(isConnecting)
 
             Text(loc.t(.connectHint))
-                .font(.system(size: 12))
-                .foregroundColor(Palette.subtitle)
+                .font(.prose(12.5))
+                .foregroundColor(Notebook.inkMute)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(20)
+        .padding(26)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: minHeight, alignment: .top)
-        .blueprintPanel()
+        .sketchBox(variant: .b)
     }
 
     private func connect() {
+        guard !isConnecting else { return }
         guard let parsed = Self.parseConnectionCode(code) else {
             statusText = loc.t(.codeInvalidError)
             return
@@ -388,30 +431,70 @@ private struct ConnectionRequestOverlay: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.35).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 14) {
-                Text(loc.t(.connectionRequestTitle)).heading(17)
-                Text(loc.t(.connectionRequestMessage))
-                    .font(.system(size: 13))
-                    .foregroundColor(Palette.subtitle)
-                HStack(spacing: 6) {
-                    Text(loc.t(.connectionRequestFromLabel)).eyebrow(11).foregroundColor(Palette.subtitle)
-                    Text(address)
-                        .font(.system(size: 12.5, design: .monospaced))
-                        .foregroundColor(Palette.text)
+            Notebook.paper.opacity(0.82).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(loc.t(.connectionRequestTitle))
+                        .font(.marker(22, .extraBold))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(loc.t(.connectionRequestMessage))
+                        .font(.prose(14))
+                        .foregroundColor(Notebook.inkSoft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 6) {
+                    FieldLabel(text: loc.t(.connectionRequestFromLabel))
+                    AddressText(address: address, size: 15)
+                }
+                HStack(spacing: 12) {
+                    Spacer()
                     Button(loc.t(.declineConnectionButton)) { session.declineConnectionRequest() }
-                        .buttonStyle(.blueprintSecondary)
+                        .buttonStyle(.marker(.secondary))
+                        .keyboardShortcut(.cancelAction)
                     Button(loc.t(.approveConnectionButton)) { session.approveConnectionRequest() }
-                        .buttonStyle(.blueprintPrimary)
+                        .buttonStyle(.marker(.primary))
                 }
+                .padding(.top, 4)
             }
-            .padding(20)
-            .frame(width: 340, alignment: .leading)
-            .background(Palette.background)
-            .blueprintPanel()
+            .padding(28)
+            .frame(width: 400, alignment: .leading)
+            .sketchBox(variant: .a)
+            .overlay(alignment: .topTrailing) {
+                MascotView(mood: .wait, size: 52)
+                    .offset(x: 22, y: -46)
+            }
         }
     }
 }
 
+/// Problem text in the text-safe pink ink.
+struct ErrorText: View {
+    let text: String
+
+    var body: some View {
+        Text(text)
+            .font(.prose(13, .medium))
+            .foregroundColor(Notebook.pinkInk)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// "Ping 42 ms" style readout: marker label, tabular value.
+struct MetricText: View {
+    let label: String
+    let value: String
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Text(label)
+                .font(.marker(13, .semibold))
+                .foregroundColor(Notebook.inkMute)
+            Text(value)
+                .font(.prose(13.5, .semibold))
+                .monospacedDigit()
+                .foregroundColor(Notebook.ink)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}

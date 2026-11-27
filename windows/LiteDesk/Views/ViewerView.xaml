@@ -1,59 +1,71 @@
 <UserControl x:Class="LiteDesk.Views.ViewerView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:LiteDesk.Views"
              xmlns:loc="clr-namespace:LiteDesk.Localization">
     <!--
-        "02 Faol seans" — this view now only ever shows an already-connected
-        session (the connect form lives on HomeView); see ViewerView.xaml.cs.
+        Active session: a sheet-white strip with live ping/FPS/duration and
+        End session above the remote surface — see ViewerView.xaml.cs.
     -->
-    <Grid Background="Black">
-        <!--
-            Cursor="None" — the remote host's own cursor is what the user
-            sees inside the JPEG frames, so the local cursor is hidden while
-            hovering the remote surface.
-        -->
-        <Image x:Name="RemoteImage" Stretch="Uniform" Cursor="None"
-               Focusable="True" FocusVisualStyle="{x:Null}"
-               MouseMove="RemoteImage_MouseMove"
-               MouseDown="RemoteImage_MouseDown"
-               MouseUp="RemoteImage_MouseUp"
-               MouseWheel="RemoteImage_MouseWheel"
-               ContextMenuOpening="RemoteImage_ContextMenuOpening"
-               PreviewKeyDown="RemoteImage_PreviewKeyDown"
-               PreviewKeyUp="RemoteImage_PreviewKeyUp"/>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
 
-        <Border Background="{StaticResource TopbarBrush}" VerticalAlignment="Top" Height="40">
-            <DockPanel LastChildFill="False" Margin="14,0">
-                <Ellipse Width="8" Height="8" Fill="{StaticResource OkBrush}"
+        <Grid Grid.Row="1" Background="Black">
+            <!--
+                Cursor="None" — the remote host's own cursor is what the user
+                sees inside the JPEG frames, so the local cursor is hidden while
+                hovering the remote surface.
+            -->
+            <Image x:Name="RemoteImage" Stretch="Uniform" Cursor="None"
+                   Focusable="True" FocusVisualStyle="{x:Null}"
+                   MouseMove="RemoteImage_MouseMove"
+                   MouseDown="RemoteImage_MouseDown"
+                   MouseUp="RemoteImage_MouseUp"
+                   MouseWheel="RemoteImage_MouseWheel"
+                   ContextMenuOpening="RemoteImage_ContextMenuOpening"
+                   PreviewKeyDown="RemoteImage_PreviewKeyDown"
+                   PreviewKeyUp="RemoteImage_PreviewKeyUp"/>
+        </Grid>
+
+        <Grid Grid.Row="0" Panel.ZIndex="1" Background="{StaticResource SheetBrush}" Height="52">
+            <DockPanel LastChildFill="False" Margin="18,0">
+                <Ellipse Width="12" Height="12" Fill="{StaticResource TealBrush}"
+                         Stroke="{StaticResource InkBrush}" StrokeThickness="2"
                          VerticalAlignment="Center" DockPanel.Dock="Left"/>
-                <TextBlock x:Name="RemoteInfoText" Foreground="White"
-                           FontFamily="{StaticResource HeadingFont}"
-                           FontSize="13" Margin="10,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+                <TextBlock x:Name="RemoteInfoText" FontFamily="{StaticResource ProseFont}" FontWeight="SemiBold"
+                           FontSize="13.5" Foreground="{StaticResource InkBrush}" TextTrimming="CharacterEllipsis"
+                           MaxWidth="360" Margin="10,0,0,0" VerticalAlignment="Center" DockPanel.Dock="Left"/>
+
+                <Button x:Name="DisconnectButton" DockPanel.Dock="Right" VerticalAlignment="Center"
+                        Style="{StaticResource SmallButton}" Foreground="{StaticResource PinkInkBrush}"
+                        Click="DisconnectButton_Click">
+                    <StackPanel Orientation="Horizontal">
+                        <views:DoodleIcon Kind="Cross" Width="14" Height="14" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Session.Disconnect]}"
+                                   Margin="6,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <!-- Live session readout — Ping from real ping/pong RTT,
                      FPS from frames that actually arrived, elapsed time
                      from a real stopwatch (see ViewerView.xaml.cs). None of
                      these are simulated. -->
-                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left" Margin="24,0,0,0">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" Margin="0,0,20,0" VerticalAlignment="Center">
                     <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Ping]}"
-                               Foreground="#99FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="PingText" Text="—" Foreground="White" FontFamily="{StaticResource HeadingFont}"
-                               FontSize="13" Margin="6,0,18,0" VerticalAlignment="Center"/>
+                               Style="{StaticResource MetricLabel}"/>
+                    <TextBlock x:Name="PingText" Text="—" Style="{StaticResource MetricValue}" Margin="5,0,18,0"/>
                     <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Fps]}"
-                               Foreground="#99FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="FpsText" Text="—" Foreground="White" FontFamily="{StaticResource HeadingFont}"
-                               FontSize="13" Margin="6,0,18,0" VerticalAlignment="Center"/>
+                               Style="{StaticResource MetricLabel}"/>
+                    <TextBlock x:Name="FpsText" Text="—" Style="{StaticResource MetricValue}" Margin="5,0,18,0"/>
                     <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Common.Time]}"
-                               Foreground="#99FFFFFF" FontSize="11" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="ViewerElapsedText" Text="00:00:00" Foreground="White" FontFamily="{StaticResource HeadingFont}"
-                               FontSize="13" Margin="6,0,0,0" VerticalAlignment="Center"/>
+                               Style="{StaticResource MetricLabel}"/>
+                    <TextBlock x:Name="ViewerElapsedText" Text="00:00:00" Style="{StaticResource MetricValue}" Margin="5,0,0,0"/>
                 </StackPanel>
-
-                <Button x:Name="DisconnectButton" DockPanel.Dock="Right" VerticalAlignment="Center"
-                        Style="{StaticResource SecondaryButton}" Foreground="White" BorderBrush="#33FFFFFF"
-                        Padding="12,6" FontSize="12" Click="DisconnectButton_Click"
-                        Content="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Session.Disconnect]}"/>
             </DockPanel>
-        </Border>
+            <views:WavyRule Height="4" VerticalAlignment="Bottom" Margin="0,0,0,-2"/>
+        </Grid>
     </Grid>
 </UserControl>
