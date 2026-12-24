@@ -37,8 +37,47 @@ jobs:
     runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
-      - name: Build .app and zip
+      # Developer ID signing + notarization, so a downloaded build opens
+      # without Gatekeeper blocking it. Required repo secrets:
+      #   MACOS_CERTIFICATE_P12       base64 of the exported "Developer ID Application" .p12
+      #   MACOS_CERTIFICATE_PASSWORD  password set when exporting the .p12
+      #   MACOS_SIGN_IDENTITY         e.g. "Developer ID Application: Name (TEAMID)"
+      #   NOTARY_API_KEY              base64 of the App Store Connect API key (.p8)
+      #   NOTARY_KEY_ID               that key's Key ID
+      #   NOTARY_ISSUER_ID            App Store Connect Issuer ID
+      - name: Import signing certificate and notary key
+        env:
+          MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          NOTARY_API_KEY: ${{ secrets.NOTARY_API_KEY }}
+        run: |
+          if [ -z "$MACOS_CERTIFICATE_P12" ] || [ -z "$NOTARY_API_KEY" ]; then
+            echo "::error::Signing secrets are missing (see the comment above this step)."
+            exit 1
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -base64 24)"
+          echo "$MACOS_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/cert.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/cert.p12"
+          echo "$NOTARY_API_KEY" | base64 --decode > "$RUNNER_TEMP/notary_key.p8"
+      - name: Build, sign, notarize and zip
+        env:
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          NOTARY_KEY_PATH: ${{ runner.temp }}/notary_key.p8
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER_ID: ${{ secrets.NOTARY_ISSUER_ID }}
         run: macos/Packaging/build-app.sh "${{ needs.version.outputs.version }}"
+      - name: Remove signing keychain and notary key
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" || true
+          rm -f "$RUNNER_TEMP/notary_key.p8"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-dist

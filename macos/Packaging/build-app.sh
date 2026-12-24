@@ -56,17 +56,60 @@ CF_AMD64_BIN="$(fetch_cloudflared_slice amd64)"
 lipo -create -output "$APP_DIR/Contents/Resources/cloudflared" "$CF_ARM64_BIN" "$CF_AMD64_BIN"
 chmod +x "$APP_DIR/Contents/Resources/cloudflared"
 
-echo "==> ad-hoc signing"
-codesign --sign - --force --deep "$APP_DIR"
+# Signing: Developer ID + hardened runtime when MACOS_SIGN_IDENTITY is set
+# (e.g. "Developer ID Application: Name (TEAMID)"), ad-hoc otherwise. An
+# ad-hoc build runs locally but Gatekeeper blocks it once downloaded.
+SIGN_IDENTITY="${MACOS_SIGN_IDENTITY:-}"
+if [ -n "$SIGN_IDENTITY" ]; then
+    echo "==> signing with $SIGN_IDENTITY"
+    codesign --sign "$SIGN_IDENTITY" --force --options runtime --timestamp \
+        "$APP_DIR/Contents/Resources/cloudflared"
+    codesign --sign "$SIGN_IDENTITY" --force --options runtime --timestamp "$APP_DIR"
+else
+    echo "==> ad-hoc signing (MACOS_SIGN_IDENTITY not set)"
+    codesign --sign - --force --deep "$APP_DIR"
+fi
 
 echo "==> verifying signature"
-codesign --verify --verbose "$APP_DIR"
+codesign --verify --deep --strict --verbose=2 "$APP_DIR"
 
-echo "==> zipping to dist/"
 mkdir -p "$DIST_DIR"
 ZIP_PATH="$DIST_DIR/LiteDesk-${VERSION}-mac.zip"
 rm -f "$ZIP_PATH"
-(cd "$BUILD_DIR" && zip -qr "$ZIP_PATH" "LiteDesk.app")
+ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+
+# Notarization: either an App Store Connect API key (NOTARY_KEY_PATH +
+# NOTARY_KEY_ID + NOTARY_ISSUER_ID, used in CI) or a profile stored with
+# `xcrun notarytool store-credentials` (NOTARY_KEYCHAIN_PROFILE, handy locally).
+NOTARY_ARGS=()
+if [ -n "${NOTARY_KEY_PATH:-}" ]; then
+    NOTARY_ARGS=(--key "$NOTARY_KEY_PATH" --key-id "$NOTARY_KEY_ID" --issuer "$NOTARY_ISSUER_ID")
+elif [ -n "${NOTARY_KEYCHAIN_PROFILE:-}" ]; then
+    NOTARY_ARGS=(--keychain-profile "$NOTARY_KEYCHAIN_PROFILE")
+fi
+
+if [ -n "$SIGN_IDENTITY" ] && [ ${#NOTARY_ARGS[@]} -gt 0 ]; then
+    echo "==> notarizing (this usually takes a few minutes)"
+    RESULT_PLIST="$BUILD_DIR/notary-result.plist"
+    xcrun notarytool submit "$ZIP_PATH" "${NOTARY_ARGS[@]}" --wait --output-format plist > "$RESULT_PLIST"
+    STATUS="$(/usr/libexec/PlistBuddy -c 'Print :status' "$RESULT_PLIST")"
+    SUBMISSION_ID="$(/usr/libexec/PlistBuddy -c 'Print :id' "$RESULT_PLIST")"
+    if [ "$STATUS" != "Accepted" ]; then
+        echo "error: notarization finished with status '$STATUS'" >&2
+        xcrun notarytool log "$SUBMISSION_ID" "${NOTARY_ARGS[@]}" >&2 || true
+        exit 1
+    fi
+
+    echo "==> stapling the notarization ticket"
+    xcrun stapler staple "$APP_DIR"
+    rm -f "$ZIP_PATH"
+    ditto -c -k --keepParent "$APP_DIR" "$ZIP_PATH"
+
+    echo "==> Gatekeeper check"
+    spctl --assess --type execute --verbose=2 "$APP_DIR"
+elif [ -n "$SIGN_IDENTITY" ]; then
+    echo "==> skipping notarization (no NOTARY_* credentials); Gatekeeper will still warn"
+fi
 
 echo "==> done: $APP_DIR"
 echo "==> done: $ZIP_PATH"
