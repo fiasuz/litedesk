@@ -29,6 +29,11 @@ final class CloudflaredTunnelManager: ObservableObject {
     private var process: Process?
     private var stderrPipe: Pipe?
     private var outputBuffer = Data()
+    /// The URL cloudflared printed, held back until the tunnel has an edge
+    /// connection and the name resolves publicly (see `publish(url:)`).
+    private var pendingURL: String?
+    private var edgeRegistered = false
+    private var publishTask: Task<Void, Never>?
 
     func start(port: UInt16) {
         guard case .idle = state else { return }
@@ -41,7 +46,7 @@ final class CloudflaredTunnelManager: ObservableObject {
 
         let process = Process()
         process.executableURL = binaryURL
-        process.arguments = ["tunnel", "--url", "http://localhost:\(port)", "--no-autoupdate"]
+        process.arguments = ["tunnel", "--url", "http://127.0.0.1:\(port)", "--no-autoupdate"]
 
         let stderrPipe = Pipe()
         process.standardError = stderrPipe
@@ -59,6 +64,8 @@ final class CloudflaredTunnelManager: ObservableObject {
         process.terminationHandler = { [weak self] proc in
             DispatchQueue.main.async {
                 guard let self else { return }
+                self.publishTask?.cancel()
+                self.publishTask = nil
                 switch self.state {
                 case .running:
                     self.state = .failed("Tunnel uzildi")
@@ -81,6 +88,10 @@ final class CloudflaredTunnelManager: ObservableObject {
     }
 
     func stop() {
+        publishTask?.cancel()
+        publishTask = nil
+        pendingURL = nil
+        edgeRegistered = false
         stderrPipe?.fileHandleForReading.readabilityHandler = nil
         process?.terminationHandler = nil
         if process?.isRunning == true {
@@ -98,15 +109,47 @@ final class CloudflaredTunnelManager: ObservableObject {
     // MARK: - Output parsing
 
     private func consume(_ data: Data) {
-        outputBuffer.append(data)
-        guard let text = String(data: outputBuffer, encoding: .utf8) else { return }
-        guard let url = Self.extractTunnelURL(from: text) else { return }
-        // Found it — no need to keep buffering further output.
-        outputBuffer.removeAll()
         DispatchQueue.main.async { [weak self] in
-            guard let self, case .running = self.state else {
-                self?.state = .running(url: url)
-                return
+            guard let self, self.process != nil else { return }
+            self.outputBuffer.append(data)
+            guard let text = String(data: self.outputBuffer, encoding: .utf8) else { return }
+            if self.pendingURL == nil, let url = Self.extractTunnelURL(from: text) {
+                self.pendingURL = url
+            }
+            if Self.containsEdgeRegistration(text) {
+                self.edgeRegistered = true
+            }
+            if let url = self.pendingURL, self.edgeRegistered, self.publishTask == nil {
+                self.outputBuffer.removeAll()
+                self.publish(url: url)
+            } else if self.outputBuffer.count > 64 * 1024 {
+                self.outputBuffer.removeFirst(self.outputBuffer.count - 16 * 1024)
+            }
+        }
+    }
+
+    /// Shows the URL only once the name resolves through public DNS, so a
+    /// viewer never asks its resolver before the record exists (and then
+    /// gets a cached NXDOMAIN). Gives up waiting after ~60s, or right away
+    /// when DoH itself is unreachable, and shows the URL anyway.
+    private func publish(url: String) {
+        let host = URL(string: url)?.host ?? url
+        publishTask = Task { [weak self] in
+            let deadline = Date().addingTimeInterval(60)
+            var unavailableCount = 0
+            while !Task.isCancelled, Date() < deadline {
+                let result = await PublicDNS.resolveIPv4(host)
+                if case .resolved = result { break }
+                if result == .unavailable {
+                    unavailableCount += 1
+                    if unavailableCount >= 3 { break }
+                }
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, self.process != nil, self.pendingURL == url else { return }
+                self.state = .running(url: url)
             }
         }
     }
@@ -124,6 +167,12 @@ final class CloudflaredTunnelManager: ObservableObject {
             return nil
         }
         return String(text[matchRange])
+    }
+
+    /// cloudflared logs this once a connection to Cloudflare's edge is up —
+    /// before that the printed URL answers with an error page.
+    static func containsEdgeRegistration(_ text: String) -> Bool {
+        text.contains("Registered tunnel connection")
     }
 
     /// Resolves the `cloudflared` binary to run: prefers the copy bundled

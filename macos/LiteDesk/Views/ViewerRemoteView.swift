@@ -182,9 +182,7 @@ struct RemoteSurfaceRepresentable: NSViewRepresentable {
         let view = RemoteSurfaceView()
         view.delegate = context.coordinator
         session.onFrame = { [weak view] data in
-            DispatchQueue.main.async {
-                view?.present(frameData: data)
-            }
+            view?.enqueue(frameData: data)
         }
         return view
     }

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Hand-assembles LiteDesk.app since this is a plain SPM package, not an Xcode
 # project (swift package generate-xcodeproj is deprecated/removed in current
-# toolchains). Produces macos/build/LiteDesk.app and macos/dist/LiteDesk-<version>-mac.zip.
+# toolchains). Produces macos/build/LiteDesk.app, macos/dist/LiteDesk-<version>-mac.zip
+# and macos/dist/LiteDesk-<version>-mac.dmg (the usual "drag to Applications" image).
 set -euo pipefail
 
 VERSION="${1:-0.1.0}"
@@ -111,5 +112,28 @@ elif [ -n "$SIGN_IDENTITY" ]; then
     echo "==> skipping notarization (no NOTARY_* credentials); Gatekeeper will still warn"
 fi
 
+# Disk image with the app next to an /Applications shortcut, so installing
+# is the familiar drag-and-drop. Built after stapling so the app inside
+# already carries its notarization ticket.
+echo "==> building dmg"
+DMG_PATH="$DIST_DIR/LiteDesk-${VERSION}-mac.dmg"
+DMG_STAGING="$BUILD_DIR/dmg"
+rm -rf "$DMG_STAGING" "$DMG_PATH"
+mkdir -p "$DMG_STAGING"
+ditto "$APP_DIR" "$DMG_STAGING/LiteDesk.app"
+ln -s /Applications "$DMG_STAGING/Applications"
+hdiutil create -volname "LiteDesk" -srcfolder "$DMG_STAGING" -fs HFS+ -format UDZO -ov "$DMG_PATH" >/dev/null
+rm -rf "$DMG_STAGING"
+
+if [ -n "$SIGN_IDENTITY" ]; then
+    codesign --sign "$SIGN_IDENTITY" --force --timestamp "$DMG_PATH"
+    if [ ${#NOTARY_ARGS[@]} -gt 0 ]; then
+        echo "==> notarizing dmg"
+        xcrun notarytool submit "$DMG_PATH" "${NOTARY_ARGS[@]}" --wait
+        xcrun stapler staple "$DMG_PATH"
+    fi
+fi
+
 echo "==> done: $APP_DIR"
 echo "==> done: $ZIP_PATH"
+echo "==> done: $DMG_PATH"

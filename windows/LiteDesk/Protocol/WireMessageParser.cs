@@ -28,6 +28,7 @@ public static class WireMessageParser
                 "key-up" => JsonSerializer.Deserialize<KeyUpMessage>(json),
                 "ping" => JsonSerializer.Deserialize<PingMessage>(json),
                 "pong" => JsonSerializer.Deserialize<PongMessage>(json),
+                "frame-ack" => new FrameAckMessage(),
                 _ => null,
             };
         }

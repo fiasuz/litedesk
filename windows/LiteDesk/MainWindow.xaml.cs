@@ -13,12 +13,14 @@ public partial class MainWindow : Window
 {
     public HostServer Server { get; } = new();
     public CloudflareTunnelService Tunnel { get; } = new();
+    public ShortCodeClaim ShortCode { get; } = new();
 
     public MainWindow()
     {
         InitializeComponent();
         Closing += (_, _) =>
         {
+            ShortCode.Release();
             Server.Stop();
             Tunnel.Stop();
         };

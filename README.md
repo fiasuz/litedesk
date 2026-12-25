@@ -37,9 +37,9 @@ sozlangan, shuning uchun qo'shimcha flag kerak emas. Natija:
 `windows/LiteDesk/bin/Release/net8.0-windows/win-x64/publish/LiteDesk.exe` — bitta
 fayl, alohida .NET runtime o'rnatish shart emas.
 
-Windows Defender Firewall host rejimini birinchi marta ishga tushirganda so'rov
-ko'rsatishi mumkin — "Ruxsat berish" (Allow access) tanlang, aks holda boshqa
-kompyuterlar ulana olmaydi.
+Host server faqat `127.0.0.1`da tinglaydi (unga faqat lokal `cloudflared`
+ulanadi), shuning uchun Windows Defender Firewall ruxsat so'ramaydi va
+sozlamalardan hech narsa yoqish shart emas.
 
 **Diqqat:** bu native Windows ilova macOS'dagi muhitda (bu loyihaning asosiy dev
 muhiti) yozilgan va hali birorta Windows mashinada build/run qilinmagan — WPF'ni
@@ -84,7 +84,7 @@ Build va testlar (mahalliy macOS'da, Xcode Command Line Tools bilan):
 ```bash
 cd macos
 swift build          # debug build
-swift test           # 29 ta unit/integration test (WebSocket handshake real
+swift test           # 45 ta unit/integration test (WebSocket handshake real
                       # loopback TCP orqali, JPEG encode, mouse-koordinata
                       # matematikasi, cloudflared URL parsing, viewer URL
                       # qurish) — bularning barchasi bu muhitda o'tgan, bitta
@@ -105,7 +105,19 @@ macos/Packaging/build-app.sh 1.0.0
 Bu skript `swift build -c release` qiladi, `macos/build/LiteDesk.app`ni qo'lda
 yig'adi (SPM paketi — Xcode loyihasi emas, shuning uchun bunday), `codesign
 --sign - --force --deep` bilan ad-hoc imzolaydi va `macos/dist/LiteDesk-1.0.0-mac.zip`
-sifatida arxivlaydi. Ushbu muhitda sinaldi: `.app` muvaffaqiyatli ochildi,
+hamda `macos/dist/LiteDesk-1.0.0-mac.dmg` (ichida ilova va Applications
+yorlig'i — odatiy "sudrab tashlab o'rnatish" oynasi) yasaydi.
+
+**Applications papkasiga o'rnatish:** ilova Applications'dan tashqarida
+(Downloads, ochilgan DMG va h.k.) ishga tushirilsa, uni Applications'ga
+ko'chirishni taklif qiladi (`App/AppMover.swift`), so'ng yangi joydan qayta
+ochiladi. Bu ruxsatlarning ham saqlanib qolishi uchun kerak: Downloads'dan
+ochilgan ilova har safar boshqa vaqtinchalik joydan ishlaydi (App Translocation).
+
+**Ruxsatdan keyin qayta ishga tushirish:** Ekranni yozib olish ruxsati faqat
+qayta ishga tushirilgan jarayonda kuchga kiradi. Ilova ruxsat berilganini
+aniqlagach "LiteDesk'ni qayta ishga tushiring" oynasini chiqaradi (Dock
+belgisi ham sakraydi); tugma ilovani yopib, o'zi qayta ochadi. Ushbu muhitda sinaldi: `.app` muvaffaqiyatli ochildi,
 oyna ko'rindi va toza yopildi.
 
 **macOS uchun ruxsatlar** (host bo'lgan Mac'da): Ekranni yozib olish va
@@ -119,7 +131,8 @@ bularni o'zi so'raydi, lekin quyidagilardan ham qo'lda berish mumkin:
 
 Host ekranida "Internet orqali ham ulash (Cloudflare Tunnel)" belgisini
 yoqsangiz, ilova bundled `cloudflared`ni fon rejimida ishga tushiradi va
-lokal WebSocket serverni (`http://localhost:<port>`) bepul, vaqtinchalik
+lokal WebSocket serverni (faqat `127.0.0.1`da, tizim tanlagan bo'sh portda —
+5900 macOS Screen Sharing yoqilganda band bo'ladi) bepul, vaqtinchalik
 `https://xxxx.trycloudflare.com` manzili orqali internetga ochadi — router'da
 port ochish yoki statik IP shart emas. Olingan manzil "Ulashishni boshlash"
 ekranida (nusxalash tugmasi bilan) ko'rsatiladi; shuni viewer tarafiga (Viewer
@@ -163,6 +176,61 @@ urinishdan oldin ~500ms sun'iy kechikish qo'shildi (`swift test`da sinaldi).
   sichqoncha/klaviatura) — buning uchun TCC ruxsat dialoglari interaktiv
   tasdiqni talab qilgani sababli headless muhitda sinalmagan, qo'lda
   tekshirilishi kerak.
+
+## Ulanish va tezlik (ikkala platforma)
+
+- **Yangi tunnel manzili va DNS.** Yangi `*.trycloudflare.com` nomi DNS'da
+  ~15–30 soniyadan keyin paydo bo'ladi. Viewer undan oldin so'rasa, tizim/ISP
+  resolveri NXDOMAIN'ni keshlab qo'yadi va bir necha daqiqa "Unable to connect
+  to the remote server" chiqadi. Shuning uchun host manzilni faqat
+  `cloudflared` edge'ga ulanib ("Registered tunnel connection") va nom
+  DNS-over-HTTPS (1.1.1.1 / 8.8.8.8) orqali resolve bo'lgandan keyin
+  ko'rsatadi; viewer esa ~45 soniya davomida qayta urinadi, urinishlar tizim
+  DNS va DoH orqali topilgan IP (TLS SNI va Host — tunnel nomi) o'rtasida
+  almashadi. macOS viewer shu sababli WebSocket'ni Network.framework TLS
+  ustida o'zi bajaradi (`ViewerClient.swift`).
+- **Kadr oqimini nazorat qilish.** Viewer har bir kadr uchun `{"type":"frame-ack"}`
+  yuboradi; host bir vaqtda ko'pi bilan bitta yuborishni va 2 ta
+  tasdiqlanmagan kadrni ushlab turadi, band paytda kelgan kadrlardan faqat
+  eng yangisi navbatda qoladi. Ilgari kadrlar tunnel buferlarida to'planib,
+  FPS tushib, ping soniyalab o'sib ketardi. `frame-ack` yubormaydigan eski
+  viewer bilan host faqat "yuborish tugaguncha yangi kadrni kutish"
+  rejimida ishlaydi.
+- Kadr eni ko'pi bilan 1600px (koordinatalar normallashgan, shuning uchun
+  sichqoncha aniqligiga ta'sir qilmaydi). Windows host o'zgarmagan ekran
+  uchun kadr yubormaydi. Ikkala viewer JPEG'ni UI oqimidan tashqarida,
+  faqat eng so'nggi kadrni decode qiladi.
+
+## Qisqa ulanish kodi (`rendezvous/`, Cloudflare Worker)
+
+Host foydalanuvchiga 9 xonali kod ko'rsatadi, masalan `482 913 507`. Bu
+raqamlar WebSocket paroli ham. Tunnel ochilgach, host `rendezvous/`dagi
+Worker'ga "shu kod → shu `*.trycloudflare.com`" yozuvini qo'yadi va uni har
+3 daqiqada yangilaydi. Yangilanmagan yozuv 10 daqiqadan keyin o'chadi. Viewer
+kodni kiritsa, ilova Worker'dan tunnel manzilini olib, odatdagidek ulanadi.
+
+- Har bir kod alohida Durable Object, shuning uchun yangi yozuv darhol ko'rinadi.
+- Faqat `*.trycloudflare.com` manzillari qabul qilinadi. Kodni faqat uni
+  band qilgan token yangilay oladi yoki o'chira oladi.
+- Bitta IP'dan soatiga 20 ta noto'g'ri kod qidirilsa, u IP bir soatga
+  bloklanadi. Yangi kod band qilish ham soatiga 60 ta bilan cheklangan.
+- Worker ishlamasa yoki sozlanmagan bo'lsa, host eski uzun kodni
+  (`482913507-tunnel-nomi`) ko'rsatadi. Viewer uni qidiruvsiz ochadi.
+
+Joylash (Cloudflare akkaunti kerak, bepul tarif yetadi):
+
+```bash
+cd rendezvous
+npx wrangler login
+npx wrangler deploy        # https://litedesk-rendezvous.litedesk.workers.dev
+```
+
+Hozir joylangan manzil `https://litedesk-rendezvous.litedesk.workers.dev`. U ilovalarga yozilgan: macOS'da `Support/Rendezvous.swift`dagi
+`deployedURL`, Windows'da `Services/Rendezvous.cs`dagi `DeployedUrl`. Sinash
+uchun `LITEDESK_RENDEZVOUS_URL` muhit o'zgaruvchisi shu manzil o'rnini bosadi
+(masalan, `npx wrangler dev` bilan `http://127.0.0.1:8787`).
+
+Kod formati o'zgargani uchun ikkala tomonda ham yangi versiya bo'lishi kerak.
 
 ## Cheklovlar (bu "yetarli" versiya uchun ongli soddalashtirishlar)
 

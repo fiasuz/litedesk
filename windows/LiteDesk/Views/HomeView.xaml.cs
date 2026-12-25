@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -43,6 +44,8 @@ public partial class HomeView : UserControl
         _window.Server.PongReceived += OnHostPongReceived;
         _window.Server.OutgoingStatsUpdated += OnHostStatsUpdated;
         _window.Tunnel.StateChanged += OnTunnelStateChanged;
+        _window.ShortCode.StateChanged += OnShortCodeStateChanged;
+        _window.ShortCode.Taken += OnShortCodeTaken;
 
         _hostPingTimer.Tick += (_, _) => _ = _window.Server.SendPingAsync();
         _hostElapsedTimer.Tick += (_, _) => HostElapsedText.Text = _hostSessionStopwatch.Elapsed.ToString(@"hh\:mm\:ss");
@@ -73,6 +76,8 @@ public partial class HomeView : UserControl
             _window.Server.PongReceived -= OnHostPongReceived;
             _window.Server.OutgoingStatsUpdated -= OnHostStatsUpdated;
             _window.Tunnel.StateChanged -= OnTunnelStateChanged;
+            _window.ShortCode.StateChanged -= OnShortCodeStateChanged;
+            _window.ShortCode.Taken -= OnShortCodeTaken;
             _hostPingTimer.Stop();
             _hostElapsedTimer.Stop();
             _copiedTimer.Stop();
@@ -81,7 +86,7 @@ public partial class HomeView : UserControl
 
     private static string Loc(string key) => LocalizationManager.Instance[key];
 
-    private static string GenerateRandomPin() => Random.Shared.Next(100000, 1000000).ToString();
+    private static string GenerateRandomPin() => Random.Shared.Next(100_000_000, 1_000_000_000).ToString();
 
     private void StartHosting()
     {
@@ -103,18 +108,33 @@ public partial class HomeView : UserControl
         switch (state.Status)
         {
             case TunnelStatus.Running:
-                _connectionCode = BuildConnectionCode(_pin, state.Url!);
-                ShowAddress(_connectionCode);
-                CopyButton.IsEnabled = true;
-                ShareButton.IsEnabled = true;
+                _window.ShortCode.Claim(_pin, TunnelHost(state.Url!));
+                _connectionCode = _window.ShortCode.State switch
+                {
+                    ShortCodeState.Claimed => FormatShortCode(_pin),
+                    ShortCodeState.Claiming => null,
+                    _ => BuildConnectionCode(_pin, state.Url!),
+                };
+                if (_connectionCode is null)
+                {
+                    ShowAddressStatus(Loc("Home.MyAddress.Opening"), isError: false);
+                }
+                else
+                {
+                    ShowAddress(_connectionCode);
+                }
+                CopyButton.IsEnabled = _connectionCode is not null;
+                ShareButton.IsEnabled = _connectionCode is not null;
                 break;
             case TunnelStatus.Failed:
+                _window.ShortCode.Release();
                 _connectionCode = null;
                 ShowAddressStatus($"{Loc("Common.Error")}: {state.Error}", isError: true);
                 CopyButton.IsEnabled = false;
                 ShareButton.IsEnabled = false;
                 break;
             default:
+                _window.ShortCode.Release();
                 _connectionCode = null;
                 ShowAddressStatus(Loc("Home.MyAddress.Opening"), isError: false);
                 CopyButton.IsEnabled = false;
@@ -123,19 +143,13 @@ public partial class HomeView : UserControl
         }
     }
 
-    // Bundles the PIN and tunnel host into the single code the connect
-    // panel parses (see TryParseConnectionCode) — the viewer never has to
-    // paste the raw tunnel link separately. The ".trycloudflare.com" suffix
-    // is stripped here (and re-added on parse) purely to keep the shared
-    // code shorter/cleaner.
+    // The fallback code when the rendezvous Worker can't hold the short one:
+    // the digits and the tunnel host in one string the connect panel parses
+    // (see TryParseConnectionCode) without any lookup. The
+    // ".trycloudflare.com" suffix is stripped here and re-added on parse.
     private static string BuildConnectionCode(string pin, string url)
     {
-        string host = url;
-        foreach (string prefix in new[] { "https://", "http://" })
-        {
-            if (host.StartsWith(prefix, StringComparison.Ordinal)) host = host[prefix.Length..];
-        }
-        host = host.TrimEnd('/');
+        string host = TunnelHost(url);
         if (host.EndsWith(TunnelDomainSuffix, StringComparison.Ordinal))
         {
             host = host[..^TunnelDomainSuffix.Length];
@@ -143,53 +157,93 @@ public partial class HomeView : UserControl
         return $"{pin}-{host}";
     }
 
+    private static string TunnelHost(string url)
+    {
+        string host = url;
+        foreach (string prefix in new[] { "https://", "http://" })
+        {
+            if (host.StartsWith(prefix, StringComparison.Ordinal)) host = host[prefix.Length..];
+        }
+        return host.TrimEnd('/');
+    }
+
+    // "482913507" -> "482 913 507".
+    internal static string FormatShortCode(string digits) =>
+        digits.Length == 9 ? $"{digits[..3]} {digits[3..6]} {digits[6..]}" : digits;
+
     // Every Cloudflare quick tunnel lives under this domain — stripped off
     // the shared code above so the user never sees or types it, re-added by
     // TryParseConnectionCode.
     internal const string TunnelDomainSuffix = ".trycloudflare.com";
 
-    // Accepts either a pasted full URL (https://xxxx.trycloudflare.com) or a
-    // bare hostname (xxxx.trycloudflare.com) and returns just the host part.
-    private static string NormalizeTunnelAddress(string input)
+    // Normally the short code, nine digits shown as "482 913 507", which the
+    // rendezvous Worker turns into the host's tunnel. The long fallback is
+    // "<digits>-<tunnel subdomain>", e.g. "482913507-actual-words". Either
+    // way the digits are the password. Matched anywhere in the text, so a
+    // whole pasted share message, a link, quotes or line breaks all work.
+    private static readonly Regex LongCodePattern = new(
+        @"(?<![0-9])([0-9]{3} ?[0-9]{3}(?: ?[0-9]{3})?)-([a-z0-9]+(?:-[a-z0-9]+)*)(?:\.trycloudflare\.com)?",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    private static readonly Regex ShortCodePattern = new(
+        @"(?<![0-9])([1-9][0-9]{2})[ \-.]?([0-9]{3})[ \-.]?([0-9]{3})(?![0-9]|-[a-z0-9])",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    internal static string? ExtractConnectionCode(string text)
     {
-        if (input.Contains("://", StringComparison.Ordinal) && Uri.TryCreate(input, UriKind.Absolute, out Uri? parsed))
+        Match match = LongCodePattern.Match(text);
+        if (match.Success)
         {
-            return parsed.Host;
+            return $"{match.Groups[1].Value.Replace(" ", "")}-{match.Groups[2].Value.ToLowerInvariant()}";
         }
-        return input.TrimEnd('/');
+        match = ShortCodePattern.Match(text);
+        return match.Success ? $"{match.Groups[1].Value} {match.Groups[2].Value} {match.Groups[3].Value}" : null;
     }
 
-    // A connection code (as shown in "Mening manzilim") is "<6-digit
-    // PIN>-<tunnel subdomain>", e.g. "123456-actual-words". Splitting on the
-    // fixed 6-digit PIN prefix (rather than the first "-") is what keeps
-    // this safe even though the tunnel subdomain itself contains hyphens.
-    private static bool TryParseConnectionCode(string raw, out string host, out string pin)
+    // Returns false for text with no code. Otherwise either host is set (long
+    // form, connect directly) or it is null and pin must be looked up first.
+    private static bool TryParseConnectionCode(string raw, out string? host, out string pin)
     {
-        host = string.Empty;
+        host = null;
         pin = string.Empty;
 
-        string trimmed = raw.Trim();
-        if (trimmed.Length <= 7) return false;
+        string? code = ExtractConnectionCode(raw);
+        if (code is null) return false;
 
-        string candidatePin = trimmed[..6];
-        if (!candidatePin.All(char.IsDigit)) return false;
-        if (trimmed[6] != '-') return false;
-
-        string normalizedHost = NormalizeTunnelAddress(trimmed[7..]);
-        if (string.IsNullOrEmpty(normalizedHost)) return false;
-        if (!normalizedHost.EndsWith(TunnelDomainSuffix, StringComparison.Ordinal))
+        int dash = code.IndexOf('-');
+        if (dash < 0)
         {
-            normalizedHost += TunnelDomainSuffix;
+            pin = code.Replace(" ", "");
+            return true;
         }
-
-        host = normalizedHost;
-        pin = candidatePin;
+        pin = code[..dash];
+        host = code[(dash + 1)..] + TunnelDomainSuffix;
         return true;
+    }
+
+    // A pasted share message or link is reduced to the bare code, so the
+    // user sees exactly what will be used.
+    private void ConnectAddressBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        string? clean = ExtractConnectionCode(ConnectAddressBox.Text);
+        if (clean is null || clean == ConnectAddressBox.Text) return;
+        ConnectAddressBox.Text = clean;
+        ConnectAddressBox.CaretIndex = clean.Length;
     }
 
     private void OnTunnelStateChanged(TunnelState state)
     {
         Dispatcher.Invoke(() => ApplyTunnelState(state));
+    }
+
+    private void OnShortCodeStateChanged()
+    {
+        Dispatcher.BeginInvoke(() => ApplyTunnelState(_window.Tunnel.CurrentState));
+    }
+
+    private void OnShortCodeTaken()
+    {
+        Dispatcher.BeginInvoke(RestartHosting);
     }
 
     private void OnViewerConnected()
@@ -312,8 +366,11 @@ public partial class HomeView : UserControl
         if (_connectionCode is not null) Clipboard.SetText(_connectionCode);
     }
 
-    private void NewAddressButton_Click(object sender, RoutedEventArgs e)
+    private void NewAddressButton_Click(object sender, RoutedEventArgs e) => RestartHosting();
+
+    private void RestartHosting()
     {
+        _window.ShortCode.Release();
         _window.Server.Stop();
         _window.Tunnel.Stop();
         StartHosting();
@@ -328,7 +385,7 @@ public partial class HomeView : UserControl
 
     private async void ConnectButton_Click(object sender, RoutedEventArgs e)
     {
-        if (!TryParseConnectionCode(ConnectAddressBox.Text, out string host, out string password))
+        if (!TryParseConnectionCode(ConnectAddressBox.Text, out string? parsedHost, out string password))
         {
             SetConnectStatus(Loc("Home.Connect.InvalidCode"), isError: true);
             return;
@@ -336,6 +393,28 @@ public partial class HomeView : UserControl
 
         SetConnectStatus(Loc("Home.Connect.Connecting"), isError: false);
         ConnectButton.IsEnabled = false;
+
+        string host;
+        if (parsedHost is not null)
+        {
+            host = parsedHost;
+        }
+        else
+        {
+            var (status, found) = await Rendezvous.LookupAsync(password);
+            if (status != LookupStatus.Found || found is null)
+            {
+                ConnectButton.IsEnabled = true;
+                SetConnectStatus(Loc(status switch
+                {
+                    LookupStatus.NotFound => "Home.Connect.CodeNotFound",
+                    LookupStatus.RateLimited => "Home.Connect.RateLimited",
+                    _ => "Home.Connect.ServiceUnavailable",
+                }), isError: true);
+                return;
+            }
+            host = found;
+        }
 
         var client = new ViewerClient();
         var (success, error, _, _) = await client.ConnectAsync(host, password);

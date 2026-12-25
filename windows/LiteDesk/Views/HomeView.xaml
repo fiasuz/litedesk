@@ -120,7 +120,7 @@
 
                             <TextBlock Text="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Label]}"
                                        Style="{StaticResource FieldLabel}" Margin="0,20,0,10"/>
-                            <TextBox x:Name="ConnectAddressBox"
+                            <TextBox x:Name="ConnectAddressBox" TextChanged="ConnectAddressBox_TextChanged"
                                      AutomationProperties.Name="{Binding Source={x:Static loc:LocalizationManager.Instance}, Path=[Home.Connect.Label]}"/>
 
                             <Button x:Name="ConnectButton" Style="{StaticResource PrimaryButton}" Margin="0,20,0,0"

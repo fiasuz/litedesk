@@ -12,6 +12,7 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
     private let processingQueue = DispatchQueue(label: "com.litedesk.capture")
     private let ciContext = CIContext(options: [.workingColorSpace: NSNull()])
     private let jpegQuality: Double = 0.5
+    static let maxFrameWidth = 1600
 
     var onFrame: ((Data) -> Void)?
     var onError: ((String) -> Void)?
@@ -33,8 +34,12 @@ final class ScreenCapture: NSObject, SCStreamOutput, SCStreamDelegate {
 
                 let filter = SCContentFilter(display: display, excludingApplications: [], exceptingWindows: [])
                 let config = SCStreamConfiguration()
-                config.width = display.width
-                config.height = display.height
+                // Viewers send normalized (0...1) coordinates, so the frame
+                // size is free to differ from the screen's; capping it keeps
+                // each JPEG small enough for a tunnel link.
+                let scale = min(1, Double(Self.maxFrameWidth) / Double(max(display.width, 1)))
+                config.width = max(2, Int((Double(display.width) * scale).rounded()))
+                config.height = max(2, Int((Double(display.height) * scale).rounded()))
                 config.minimumFrameInterval = CMTime(value: 1, timescale: 30)
                 config.pixelFormat = kCVPixelFormatType_32BGRA
                 config.showsCursor = true

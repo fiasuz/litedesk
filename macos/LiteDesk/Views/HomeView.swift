@@ -35,6 +35,12 @@ struct HomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             hostSession.refreshPermissions()
         }
+        .alert(loc.t(.relaunchPromptTitle), isPresented: $hostSession.showRelaunchPrompt) {
+            Button(loc.t(.relaunchButton)) { hostSession.relaunchApp() }
+            Button(loc.t(.notNowButton), role: .cancel) {}
+        } message: {
+            Text(loc.t(.relaunchPromptMessage))
+        }
     }
 
     private var mainLayout: some View {
@@ -333,6 +339,13 @@ private struct ConnectPanel: View {
                     .foregroundColor(Notebook.ink)
                     .focused($fieldFocused)
                     .onSubmit { connect() }
+                    .onChange(of: code) { newValue in
+                        // A pasted share message or link is reduced to the
+                        // bare code, so the user sees exactly what is used.
+                        if let clean = ConnectionCode.extract(from: newValue), clean != newValue {
+                            code = clean
+                        }
+                    }
                     .accessibilityLabel(loc.t(.connectionCodeLabel))
                     .overlay(alignment: .leading) {
                         if code.isEmpty {
@@ -376,14 +389,34 @@ private struct ConnectPanel: View {
 
     private func connect() {
         guard !isConnecting else { return }
-        guard let parsed = Self.parseConnectionCode(code) else {
+        guard let parsed = ConnectionCode.parse(code) else {
             statusText = loc.t(.codeInvalidError)
             return
         }
 
         isConnecting = true
         statusText = ""
-        session.connect(host: parsed.host, password: parsed.pin) { success, error in
+        switch parsed {
+        case let .direct(host, pin):
+            open(host: host, password: pin)
+        case let .short(digits):
+            Task { @MainActor in
+                switch await Rendezvous.lookup(code: digits) {
+                case .found(let host):
+                    open(host: host, password: digits)
+                case .notFound:
+                    fail(loc.t(.codeNotFoundError))
+                case .rateLimited:
+                    fail(loc.t(.codeRateLimitedError))
+                case .unavailable:
+                    fail(loc.t(.rendezvousUnavailableError))
+                }
+            }
+        }
+    }
+
+    private func open(host: String, password: String) {
+        session.connect(host: host, password: password) { success, error in
             isConnecting = false
             if !success {
                 statusText = loc.t(.connectErrorPrefix) + (error ?? "")
@@ -391,33 +424,9 @@ private struct ConnectPanel: View {
         }
     }
 
-    /// A connection code (as shown by the host) is `"<6-digit PIN>-<tunnel
-    /// subdomain>"`, e.g. `123456-actual-words`. Splitting on the fixed
-    /// 6-digit PIN prefix (rather than the first "-") is what makes this
-    /// safe even though the tunnel subdomain itself contains hyphens.
-    private static func parseConnectionCode(_ raw: String) -> (host: String, pin: String)? {
-        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed.count > 7 else { return nil }
-        let pin = String(trimmed.prefix(6))
-        guard pin.allSatisfy(\.isNumber) else { return nil }
-        let afterPinIndex = trimmed.index(trimmed.startIndex, offsetBy: 6)
-        guard trimmed[afterPinIndex] == "-" else { return nil }
-        var host = stripSchemeAndSlashes(String(trimmed[trimmed.index(after: afterPinIndex)...]))
-        guard !host.isEmpty else { return nil }
-        if !host.hasSuffix(HostSession.tunnelDomainSuffix) {
-            host += HostSession.tunnelDomainSuffix
-        }
-        return (host, pin)
-    }
-
-    /// Lets the host part be a full URL (`https://xxxx.trycloudflare.com`) or
-    /// just the bare hostname — both should work.
-    private static func stripSchemeAndSlashes(_ raw: String) -> String {
-        var address = raw.trimmingCharacters(in: .whitespaces)
-        for prefix in ["https://", "wss://", "http://", "ws://"] where address.hasPrefix(prefix) {
-            address.removeFirst(prefix.count)
-        }
-        return address.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    private func fail(_ message: String) {
+        isConnecting = false
+        statusText = message
     }
 }
 

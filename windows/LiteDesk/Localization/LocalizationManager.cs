@@ -149,6 +149,24 @@ public sealed class LocalizationManager : INotifyPropertyChanged
             [AppLanguage.Ru] = "Проверьте код — введите полный код подключения",
             [AppLanguage.En] = "Check the code — enter the full connection code",
         },
+        ["Home.Connect.CodeNotFound"] = new()
+        {
+            [AppLanguage.Uz] = "Bunday kod topilmadi — kodni tekshiring yoki yangisini so'rang",
+            [AppLanguage.Ru] = "Такой код не найден — проверьте его или попросите новый",
+            [AppLanguage.En] = "No one is using this code — check it or ask for a new one",
+        },
+        ["Home.Connect.RateLimited"] = new()
+        {
+            [AppLanguage.Uz] = "Juda ko'p noto'g'ri urinish. Bir soatdan keyin qayta urinib ko'ring",
+            [AppLanguage.Ru] = "Слишком много неверных попыток. Попробуйте через час",
+            [AppLanguage.En] = "Too many wrong attempts. Try again in an hour",
+        },
+        ["Home.Connect.ServiceUnavailable"] = new()
+        {
+            [AppLanguage.Uz] = "Kod xizmatiga ulanib bo'lmadi. Internetni tekshiring yoki to'liq ulanish manzilini so'rang",
+            [AppLanguage.Ru] = "Не удалось связаться со службой кодов. Проверьте интернет или попросите полный адрес",
+            [AppLanguage.En] = "Couldn't reach the code service. Check your internet or ask for the full address",
+        },
         ["Common.Granted"] = new()
         {
             [AppLanguage.Uz] = "Berilgan",

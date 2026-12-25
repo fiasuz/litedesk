@@ -48,11 +48,40 @@ final class RemoteSurfaceView: NSView {
         window?.makeFirstResponder(self)
     }
 
-    func present(frameData: Data) {
-        guard let source = CGImageSourceCreateWithData(frameData as CFData, nil),
-              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
-        currentImage = image
-        layer?.contents = image
+    private let decodeQueue = DispatchQueue(label: "com.litedesk.viewer.decode", qos: .userInteractive)
+    private let pendingLock = NSLock()
+    private var pendingFrame: Data?
+    private var decodeScheduled = false
+
+    /// Callable from any thread. Decoding happens off the main thread and
+    /// only the newest frame is decoded, so a burst of frames never queues
+    /// up behind the UI.
+    func enqueue(frameData: Data) {
+        pendingLock.lock()
+        pendingFrame = frameData
+        let shouldSchedule = !decodeScheduled
+        decodeScheduled = true
+        pendingLock.unlock()
+        if shouldSchedule {
+            decodeQueue.async { [weak self] in self?.decodePending() }
+        }
+    }
+
+    private func decodePending() {
+        pendingLock.lock()
+        let data = pendingFrame
+        pendingFrame = nil
+        decodeScheduled = false
+        pendingLock.unlock()
+
+        guard let data,
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
+        else { return }
+        DispatchQueue.main.async { [weak self] in
+            self?.currentImage = image
+            self?.layer?.contents = image
+        }
     }
 
     // MARK: - Coordinate math
@@ -132,6 +161,24 @@ final class RemoteSurfaceView: NSView {
     }
 
     // MARK: - Keyboard
+
+    /// ⌘-shortcuts would otherwise be taken by the main menu; while the
+    /// remote screen has focus they belong to the remote computer. ⌘Q is
+    /// left to the menu so the app still quits like any other.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        guard window?.firstResponder === self, event.type == .keyDown else {
+            return super.performKeyEquivalent(with: event)
+        }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "q" {
+            return false
+        }
+        // AppKit never delivers keyUp for a key pressed while ⌘ is held, so
+        // release it right away or it would stay stuck down on the remote.
+        keyDown(with: event)
+        if flags.contains(.command) { keyUp(with: event) }
+        return true
+    }
 
     override func keyDown(with event: NSEvent) {
         guard let code = KeyCodeMap.domCode(forKeyCode: event.keyCode) else { return }

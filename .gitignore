@@ -12,3 +12,6 @@ Packaging/.cache/
 bin/
 obj/
 windows/LiteDesk/Tools/
+
+# rendezvous/ (Cloudflare Worker)
+.wrangler/

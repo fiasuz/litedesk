@@ -54,6 +54,20 @@ final class WebSocketServer {
         var blockedUntil: Date?
     }
     private var authAttempts: [String: AuthAttemptState] = [:]
+
+    // Frame flow control. Every frame handed to NWConnection is buffered
+    // until the tunnel can carry it, so pushing ~30fps of full-size JPEGs
+    // into a slower link made the queue (and with it ping) grow without
+    // bound. At most one send is outstanding, at most `maxFramesInFlight`
+    // frames are unacknowledged once the viewer sends "frame-ack", and a
+    // frame that arrives while busy replaces any older waiting one, so the
+    // newest picture is the one that goes out next.
+    private let maxFramesInFlight = 2
+    private var viewerSendsAcks = false
+    private var framesInFlight = 0
+    private var sendInProgress = false
+    private var waitingFrame: Data?
+    private var lastAckAt = Date()
     private let maxAuthFailures = 5
     private let authFailureWindow: TimeInterval = 300
     private let authBlockDuration: TimeInterval = 300
@@ -78,13 +92,23 @@ final class WebSocketServer {
     /// so its coordinate space is a platform-internal detail, not a wire contract).
     var screenSizeProvider: (() -> (width: Int, height: Int))?
 
-    func start(port: UInt16, password: String) throws {
+    /// Listens on loopback only: the sole client is the local `cloudflared`,
+    /// so nothing is exposed on the LAN and no firewall prompt appears.
+    /// `port` 0 picks a free port; `onReady` reports the one actually bound
+    /// (5900 itself is taken whenever macOS Screen Sharing is turned on).
+    func start(port: UInt16, password: String, onReady: ((UInt16) -> Void)? = nil) throws {
         self.password = password
         guard let nwPort = NWEndpoint.Port(rawValue: port) else { throw ServerError.invalidPort }
 
+        let tcpOptions = NWProtocolTCP.Options()
+        tcpOptions.noDelay = true
+        let parameters = NWParameters(tls: nil, tcp: tcpOptions)
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: nwPort)
+        parameters.allowLocalEndpointReuse = true
+
         let listener: NWListener
         do {
-            listener = try NWListener(using: .tcp, on: nwPort)
+            listener = try NWListener(using: parameters)
         } catch {
             throw ServerError.listenerFailed(error.localizedDescription)
         }
@@ -92,9 +116,14 @@ final class WebSocketServer {
         listener.newConnectionHandler = { [weak self] conn in
             self?.handleNewConnection(conn)
         }
-        listener.stateUpdateHandler = { [weak self] state in
-            if case .failed(let error) = state {
+        listener.stateUpdateHandler = { [weak self, weak listener] state in
+            switch state {
+            case .ready:
+                if let bound = listener?.port?.rawValue { onReady?(bound) }
+            case .failed(let error):
                 self?.onError?(error.localizedDescription)
+            default:
+                break
             }
         }
         listener.start(queue: queue)
@@ -125,6 +154,7 @@ final class WebSocketServer {
             self.pendingApproval = nil
             client.authenticated = true
             self.viewer = client
+            self.resetFlowControl()
 
             let size = self.screenSizeProvider?() ?? (width: 0, height: 0)
             let ok = AuthOkMessage(width: size.width, height: size.height)
@@ -159,9 +189,59 @@ final class WebSocketServer {
     func sendFrame(_ jpegData: Data) {
         queue.async { [weak self] in
             guard let self, let viewer = self.viewer, viewer.authenticated else { return }
-            let frame = WebSocketFrameEncoder.encodeBinary(jpegData)
-            viewer.connection.send(content: frame, completion: .contentProcessed { _ in })
+            if self.canSendFrame() {
+                self.transmit(jpegData, to: viewer)
+            } else {
+                self.waitingFrame = jpegData
+            }
         }
+    }
+
+    private func canSendFrame() -> Bool {
+        if sendInProgress { return false }
+        guard viewerSendsAcks else { return true }
+        if framesInFlight >= maxFramesInFlight, Date().timeIntervalSince(lastAckAt) > 3 {
+            // An ack got lost or the viewer stalled; don't freeze the picture.
+            framesInFlight = 0
+        }
+        return framesInFlight < maxFramesInFlight
+    }
+
+    private func transmit(_ jpegData: Data, to viewer: ClientConnection) {
+        sendInProgress = true
+        framesInFlight += 1
+        let frame = WebSocketFrameEncoder.encodeBinary(jpegData)
+        viewer.connection.send(content: frame, completion: .contentProcessed { [weak self] _ in
+            guard let self else { return }
+            self.sendInProgress = false
+            self.flushWaitingFrame()
+        })
+    }
+
+    private func flushWaitingFrame() {
+        guard let frame = waitingFrame, let viewer, viewer.authenticated, canSendFrame() else { return }
+        waitingFrame = nil
+        transmit(frame, to: viewer)
+    }
+
+    private func handleFrameAck() {
+        lastAckAt = Date()
+        if viewerSendsAcks {
+            framesInFlight = max(0, framesInFlight - 1)
+        } else {
+            // Frames sent before the first ack weren't being counted down.
+            viewerSendsAcks = true
+            framesInFlight = 0
+        }
+        flushWaitingFrame()
+    }
+
+    private func resetFlowControl() {
+        viewerSendsAcks = false
+        framesInFlight = 0
+        sendInProgress = false
+        waitingFrame = nil
+        lastAckAt = Date()
     }
 
     /// Sends a ping carrying the current time; the viewer echoes it back in a
@@ -208,6 +288,7 @@ final class WebSocketServer {
         }
         if viewer === client {
             viewer = nil
+            resetFlowControl()
             onViewerDisconnected?()
         }
     }
@@ -346,6 +427,9 @@ final class WebSocketServer {
         }
         if let envelope = try? JSONDecoder().decode(TypeEnvelope.self, from: payload) {
             switch envelope.type {
+            case "frame-ack":
+                handleFrameAck()
+                return
             case "ping":
                 if let ping = try? JSONDecoder().decode(PingMessage.self, from: payload) {
                     replyPong(ts: ping.ts, client: client)

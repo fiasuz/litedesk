@@ -103,26 +103,56 @@ public partial class ViewerView : UserControl
         Dispatcher.Invoke(() => PingText.Text = $"{Math.Round(rttMs)} ms");
     }
 
-    // Frames arrive on the WebSocket receive loop's background thread, not
-    // the UI thread — must marshal onto the Dispatcher before touching
-    // RemoteImage.
+    // Frames arrive on the WebSocket receive loop's background thread.
+    // Decoding used to happen on the UI thread, one queued dispatcher job
+    // per frame, so a burst of frames piled up behind input handling. Now a
+    // single background worker decodes only the newest frame and hands the
+    // frozen bitmap to the UI thread.
+    private readonly object _frameLock = new();
+    private byte[]? _pendingFrame;
+    private bool _decodeScheduled;
+
     private void OnFrameReceived(byte[] jpegBytes)
     {
         Interlocked.Increment(ref _framesSinceLastTick);
-        _ = Dispatcher.InvokeAsync(() =>
+        lock (_frameLock)
         {
+            _pendingFrame = jpegBytes;
+            if (_decodeScheduled) return;
+            _decodeScheduled = true;
+        }
+        _ = Task.Run(DecodeLatestFrames);
+    }
+
+    private void DecodeLatestFrames()
+    {
+        while (true)
+        {
+            byte[]? data;
+            lock (_frameLock)
+            {
+                data = _pendingFrame;
+                _pendingFrame = null;
+                if (data is null)
+                {
+                    _decodeScheduled = false;
+                    return;
+                }
+            }
+
             try
             {
-                using var ms = new MemoryStream(jpegBytes);
+                using var ms = new MemoryStream(data);
                 BitmapFrame frame = BitmapFrame.Create(ms, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
-                RemoteImage.Source = frame;
+                frame.Freeze();
+                _ = Dispatcher.InvokeAsync(() => RemoteImage.Source = frame);
             }
             catch
             {
                 // Ignore malformed/partial frame — matches viewer.js's
                 // try/catch around createImageBitmap.
             }
-        });
+        }
     }
 
     private void RemoteImage_MouseMove(object sender, MouseEventArgs e)

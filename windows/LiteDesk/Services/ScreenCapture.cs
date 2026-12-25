@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using LiteDesk.Native;
 
@@ -15,6 +16,17 @@ public sealed class ScreenCapture
 {
     private const int FrameIntervalMs = 33; // 1000/30 ≈ 30fps
     private const int JpegQuality = 50; // matches canvas.toBlob('image/jpeg', 0.5)
+
+    // Viewers send normalized (0..1) mouse coordinates, so the frame doesn't
+    // have to be screen-sized. A full 1080p/1440p JPEG per frame was far more
+    // than a tunnel link carries; capping the width cuts the bytes per frame
+    // by 2-4x on typical screens.
+    private const int MaxFrameWidth = 1600;
+
+    // Pixels of the last frame handed out, so an unchanged screen costs no
+    // JPEG encode and no bandwidth. Only touched by the single in-flight
+    // capture (guarded by _captureInFlight).
+    private byte[]? _previousPixels;
 
     private readonly object _stateLock = new();
     private System.Threading.Timer? _timer;
@@ -40,6 +52,7 @@ public sealed class ScreenCapture
         lock (_stateLock)
         {
             if (_timer is not null) return;
+            _previousPixels = null;
 
             (int width, int height) = GetPrimaryMonitorSize();
             _timer = new System.Threading.Timer(_ => CaptureTick(width, height), null, 0, FrameIntervalMs);
@@ -68,7 +81,7 @@ public sealed class ScreenCapture
 
         try
         {
-            byte[]? jpeg = CaptureFrameAsJpeg(width, height);
+            byte[]? jpeg = CaptureFrameAsJpeg(width, height, ref _previousPixels);
             if (jpeg is not null) FrameCaptured?.Invoke(jpeg);
         }
         catch (Exception ex)
@@ -81,7 +94,7 @@ public sealed class ScreenCapture
         }
     }
 
-    private static byte[]? CaptureFrameAsJpeg(int width, int height)
+    private static byte[]? CaptureFrameAsJpeg(int width, int height, ref byte[]? previousPixels)
     {
         if (width <= 0 || height <= 0) return null;
 
@@ -115,8 +128,26 @@ public sealed class ScreenCapture
                 bitmap, IntPtr.Zero, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions());
             bitmapSource.Freeze();
 
+            BitmapSource scaled = bitmapSource;
+            if (width > MaxFrameWidth)
+            {
+                double scale = (double)MaxFrameWidth / width;
+                scaled = new TransformedBitmap(bitmapSource, new ScaleTransform(scale, scale));
+                scaled.Freeze();
+            }
+
+            int stride = (scaled.PixelWidth * scaled.Format.BitsPerPixel + 7) / 8;
+            byte[] pixels = new byte[stride * scaled.PixelHeight];
+            scaled.CopyPixels(pixels, stride, 0);
+            if (previousPixels is not null && pixels.AsSpan().SequenceEqual(previousPixels)) return null;
+            previousPixels = pixels;
+
+            BitmapSource frameSource = BitmapSource.Create(
+                scaled.PixelWidth, scaled.PixelHeight, 96, 96, scaled.Format, scaled.Palette, pixels, stride);
+            frameSource.Freeze();
+
             var encoder = new JpegBitmapEncoder { QualityLevel = JpegQuality };
-            encoder.Frames.Add(BitmapFrame.Create(bitmapSource));
+            encoder.Frames.Add(BitmapFrame.Create(frameSource));
 
             using var ms = new MemoryStream();
             encoder.Save(ms);

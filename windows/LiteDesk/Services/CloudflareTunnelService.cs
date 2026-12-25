@@ -2,6 +2,8 @@ using System;
 using System.Diagnostics;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace LiteDesk.Services;
 
@@ -47,6 +49,14 @@ public sealed class CloudflareTunnelService
 
     private Process? _process;
     private bool _urlReported;
+
+    // The URL cloudflared printed is held back until the tunnel has an edge
+    // connection and the name resolves publicly — see PublishWhenResolvableAsync.
+    private readonly object _lock = new();
+    private string? _pendingUrl;
+    private bool _edgeRegistered;
+    private CancellationTokenSource? _publishCts;
+    private int _generation;
 
     public event Action<TunnelState>? StateChanged;
 
@@ -106,12 +116,17 @@ public sealed class CloudflareTunnelService
 
         CurrentState = TunnelState.Starting;
         StateChanged?.Invoke(CurrentState);
-        _urlReported = false;
+        lock (_lock)
+        {
+            _urlReported = false;
+            _pendingUrl = null;
+            _edgeRegistered = false;
+        }
 
         var startInfo = new ProcessStartInfo
         {
             FileName = exePath,
-            Arguments = $"tunnel --url http://localhost:{port} --no-autoupdate",
+            Arguments = $"tunnel --url http://127.0.0.1:{port} --no-autoupdate",
             RedirectStandardError = true,
             RedirectStandardOutput = true,
             UseShellExecute = false,
@@ -139,25 +154,79 @@ public sealed class CloudflareTunnelService
         process.BeginOutputReadLine();
     }
 
+    // cloudflared logs this once a connection to Cloudflare's edge is up;
+    // before that the printed URL only answers with an error page.
+    public static bool IsEdgeRegistrationLine(string line) =>
+        line.Contains("Registered tunnel connection", StringComparison.Ordinal);
+
     // cloudflared quick tunnels print the assigned URL on stderr, framed by
     // a decorative box (see cloudflared's "Your quick Tunnel has been
     // created!" banner) — scan every line rather than assuming a fixed
-    // position, and only report the first match per Start().
+    // position. stdout and stderr arrive on separate threads, hence the lock.
     private void OnLineReceived(string? line)
     {
-        if (line is null || _urlReported) return;
+        if (line is null) return;
 
-        string? url = TryExtractTunnelUrl(line);
-        if (url is null) return;
+        lock (_lock)
+        {
+            if (_urlReported || _publishCts is not null) return;
 
-        _urlReported = true;
-        CurrentState = TunnelState.Running(url);
-        StateChanged?.Invoke(CurrentState);
+            _pendingUrl ??= TryExtractTunnelUrl(line);
+            if (IsEdgeRegistrationLine(line)) _edgeRegistered = true;
+            if (_pendingUrl is null || !_edgeRegistered) return;
+
+            _publishCts = new CancellationTokenSource();
+            _ = PublishWhenResolvableAsync(_pendingUrl, _generation, _publishCts.Token);
+        }
+    }
+
+    // Shows the URL only once the name resolves through public DNS, so a
+    // viewer never asks its resolver before the record exists (and then
+    // gets a cached NXDOMAIN). Gives up waiting after ~60s, or right away
+    // when DoH itself is unreachable, and shows the URL anyway.
+    private async Task PublishWhenResolvableAsync(string url, int generation, CancellationToken ct)
+    {
+        string host = new Uri(url).Host;
+        DateTime deadline = DateTime.UtcNow.AddSeconds(60);
+        int unavailable = 0;
+        try
+        {
+            while (DateTime.UtcNow < deadline)
+            {
+                var (outcome, _) = await PublicDns.ResolveIPv4Async(host, ct).ConfigureAwait(false);
+                if (outcome == PublicDns.Outcome.Resolved) break;
+                if (outcome == PublicDns.Outcome.Unavailable && ++unavailable >= 3) break;
+                await Task.Delay(1500, ct).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        TunnelState state;
+        lock (_lock)
+        {
+            if (generation != _generation || _urlReported || _process is null) return;
+            _urlReported = true;
+            state = TunnelState.Running(url);
+            CurrentState = state;
+        }
+        StateChanged?.Invoke(state);
     }
 
     public void Stop()
     {
-        _urlReported = false;
+        lock (_lock)
+        {
+            _generation++;
+            _publishCts?.Cancel();
+            _publishCts?.Dispose();
+            _publishCts = null;
+            _pendingUrl = null;
+            _edgeRegistered = false;
+            _urlReported = false;
+        }
         CurrentState = TunnelState.Idle;
 
         Process? process = _process;

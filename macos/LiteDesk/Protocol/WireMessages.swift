@@ -126,6 +126,16 @@ struct PongMessage: Codable {
     enum CodingKeys: String, CodingKey { case type, ts }
 }
 
+// Viewer -> host, once per binary frame it has received. Lets the host keep
+// only a couple of frames in flight instead of filling the tunnel's buffers
+// (which is what made latency climb). A host that never sees one falls back
+// to dropping frames while a send is still pending.
+struct FrameAckMessage: Codable {
+    let type = "frame-ack"
+
+    enum CodingKeys: String, CodingKey { case type }
+}
+
 enum KeyMessage {
     case down(code: String)
     case up(code: String)

@@ -80,6 +80,26 @@ public sealed class HostServer
     private long _byteCountThisSecond;
     private System.Threading.Timer? _statsTimer;
 
+    // A WebSocket allows one SendAsync at a time; frames, pings and pongs
+    // used to be fired concurrently, so overlapping sends threw and were
+    // silently dropped. Every send now goes through this lock.
+    private readonly SemaphoreSlim _sendLock = new(1, 1);
+
+    // Frame flow control. Pushing ~30fps of JPEGs into a tunnel that can't
+    // carry them filled cloudflared's and the kernel's buffers, so every
+    // frame — and every pong — waited behind seconds of older frames: the
+    // FPS drop and climbing ping. Now at most one frame send is outstanding,
+    // at most MaxFramesInFlight frames are unacknowledged once the viewer
+    // sends "frame-ack", and a frame captured while busy replaces any older
+    // waiting one so the newest picture goes out next.
+    private const int MaxFramesInFlight = 2;
+    private readonly object _flowLock = new();
+    private bool _viewerSendsAcks;
+    private int _framesInFlight;
+    private bool _frameSendInProgress;
+    private byte[]? _waitingFrame;
+    private DateTime _lastAckUtc = DateTime.UtcNow;
+
     public HostServer()
     {
         // Capture only runs while someone's actually watching — start/stop
@@ -89,12 +109,7 @@ public sealed class HostServer
         ViewerConnected += OnViewerConnectedStartCaptureAndInjection;
         ViewerDisconnected += OnViewerDisconnectedStopCaptureAndInjection;
 
-        _screenCapture.FrameCaptured += frame =>
-        {
-            Interlocked.Increment(ref _frameCountThisSecond);
-            Interlocked.Add(ref _byteCountThisSecond, frame.Length);
-            _ = SendFrameAsync(frame);
-        };
+        _screenCapture.FrameCaptured += frame => _ = SendFrameAsync(frame);
         _screenCapture.CaptureError += msg => ServerError?.Invoke(msg);
     }
 
@@ -154,7 +169,7 @@ public sealed class HostServer
 
         try
         {
-            _listener = new TcpListener(IPAddress.Any, port);
+            _listener = new TcpListener(IPAddress.Loopback, port);
             _listener.Start();
         }
         catch (Exception ex)
@@ -213,22 +228,113 @@ public sealed class HostServer
 
     // Sends a raw JPEG byte buffer as one binary WebSocket message to the
     // single authenticated viewer, if any — matches the wire protocol's "no
-    // envelope, frame boundary is the WS frame boundary" contract.
+    // envelope, frame boundary is the WS frame boundary" contract. Subject
+    // to the flow control described at _flowLock.
     public async Task SendFrameAsync(byte[] jpegBytes)
     {
-        WebSocket? socket;
-        lock (_viewerLock) { socket = _viewerSocket; }
-        if (socket is null || socket.State != WebSocketState.Open) return;
-
-        try
+        lock (_flowLock)
         {
-            await socket.SendAsync(jpegBytes, WebSocketMessageType.Binary, true, CancellationToken.None)
-                .ConfigureAwait(false);
+            if (!CanSendFrameLocked())
+            {
+                _waitingFrame = jpegBytes;
+                return;
+            }
+            _frameSendInProgress = true;
+            _framesInFlight++;
         }
-        catch
+        await TransmitFramesAsync(jpegBytes).ConfigureAwait(false);
+    }
+
+    private bool CanSendFrameLocked()
+    {
+        if (_frameSendInProgress) return false;
+        if (!_viewerSendsAcks) return true;
+        if (_framesInFlight >= MaxFramesInFlight && DateTime.UtcNow - _lastAckUtc > TimeSpan.FromSeconds(3))
         {
-            // Viewer likely disconnected; the connection's receive loop will
-            // observe the close and raise ViewerDisconnected.
+            // An ack got lost or the viewer stalled; don't freeze the picture.
+            _framesInFlight = 0;
+        }
+        return _framesInFlight < MaxFramesInFlight;
+    }
+
+    // Sends `first`, then keeps sending whatever frame was parked in
+    // _waitingFrame meanwhile, as long as flow control allows.
+    private async Task TransmitFramesAsync(byte[] first)
+    {
+        byte[]? next = first;
+        while (next is not null)
+        {
+            WebSocket? socket;
+            lock (_viewerLock) { socket = _viewerSocket; }
+            if (socket is not null && socket.State == WebSocketState.Open)
+            {
+                await _sendLock.WaitAsync().ConfigureAwait(false);
+                try
+                {
+                    await socket.SendAsync(next, WebSocketMessageType.Binary, true, CancellationToken.None)
+                        .ConfigureAwait(false);
+                    Interlocked.Increment(ref _frameCountThisSecond);
+                    Interlocked.Add(ref _byteCountThisSecond, next.Length);
+                }
+                catch
+                {
+                    // Viewer likely disconnected; the connection's receive
+                    // loop will observe the close and raise ViewerDisconnected.
+                }
+                finally
+                {
+                    _sendLock.Release();
+                }
+            }
+
+            lock (_flowLock)
+            {
+                _frameSendInProgress = false;
+                next = TakeWaitingFrameLocked();
+            }
+        }
+    }
+
+    private byte[]? TakeWaitingFrameLocked()
+    {
+        if (_waitingFrame is null || !CanSendFrameLocked()) return null;
+        byte[] frame = _waitingFrame;
+        _waitingFrame = null;
+        _frameSendInProgress = true;
+        _framesInFlight++;
+        return frame;
+    }
+
+    private void OnFrameAck()
+    {
+        byte[]? next;
+        lock (_flowLock)
+        {
+            _lastAckUtc = DateTime.UtcNow;
+            if (_viewerSendsAcks)
+            {
+                _framesInFlight = Math.Max(0, _framesInFlight - 1);
+            }
+            else
+            {
+                // Frames sent before the first ack were never counted down.
+                _viewerSendsAcks = true;
+                _framesInFlight = 0;
+            }
+            next = TakeWaitingFrameLocked();
+        }
+        if (next is not null) _ = TransmitFramesAsync(next);
+    }
+
+    private void ResetFlowControl()
+    {
+        lock (_flowLock)
+        {
+            _viewerSendsAcks = false;
+            _framesInFlight = 0;
+            _frameSendInProgress = false;
+            _waitingFrame = null;
+            _lastAckUtc = DateTime.UtcNow;
         }
     }
 
@@ -256,6 +362,7 @@ public sealed class HostServer
     {
         using (client)
         {
+            client.NoDelay = true;
             IPAddress? remoteAddress = (client.Client.RemoteEndPoint as IPEndPoint)?.Address;
             if (IsLockedOut(remoteAddress))
             {
@@ -312,7 +419,11 @@ public sealed class HostServer
                     wasViewer = ReferenceEquals(_viewerSocket, socket);
                     if (wasViewer) _viewerSocket = null;
                 }
-                if (wasViewer) ViewerDisconnected?.Invoke();
+                if (wasViewer)
+                {
+                    ResetFlowControl();
+                    ViewerDisconnected?.Invoke();
+                }
             }
         }
     }
@@ -392,6 +503,7 @@ public sealed class HostServer
                         break;
                     }
 
+                    ResetFlowControl();
                     lock (_viewerLock) { _viewerSocket = socket; }
                     ViewerConnected?.Invoke();
                 }
@@ -420,6 +532,10 @@ public sealed class HostServer
             else if (msg is KeyDownMessage or KeyUpMessage)
             {
                 _keyInjector.Enqueue(msg);
+            }
+            else if (msg is FrameAckMessage)
+            {
+                OnFrameAck();
             }
             else if (msg is PingMessage ping)
             {
@@ -467,11 +583,19 @@ public sealed class HostServer
         if (address is not null) _authFailures.TryRemove(address, out _);
     }
 
-    private static async Task SendJsonAsync(WebSocket socket, WireMessage message, CancellationToken ct)
+    private async Task SendJsonAsync(WebSocket socket, WireMessage message, CancellationToken ct)
     {
         string json = JsonSerializer.Serialize(message, message.GetType());
         byte[] bytes = Encoding.UTF8.GetBytes(json);
-        await socket.SendAsync(bytes, WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
+        await _sendLock.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await socket.SendAsync(bytes, WebSocketMessageType.Text, true, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _sendLock.Release();
+        }
     }
 
     // ReceiveAsync can fragment a logical message across multiple calls

@@ -123,3 +123,10 @@ public sealed class PongMessage : WireMessage
     [JsonPropertyName("ts")]
     public double Ts { get; set; }
 }
+
+// Viewer -> host, once per binary frame it has received. Lets the host keep
+// only a couple of frames in flight instead of filling the tunnel's buffers.
+public sealed class FrameAckMessage : WireMessage
+{
+    public FrameAckMessage() { Type = "frame-ack"; }
+}

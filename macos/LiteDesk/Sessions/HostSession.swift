@@ -9,11 +9,15 @@ final class HostSession: ObservableObject {
     @Published var errorMessage: String?
     @Published var pin: String = ""
     @Published var permissions = PermissionsChecker.currentStatus()
-    /// True once we've re-checked Screen Recording after already having
-    /// requested it this launch and it's still not granted — see
-    /// `start(password:)` for why we stop re-prompting at that point.
+    /// True once Screen Recording has been requested this launch and the
+    /// running process still can't capture: a grant only takes effect after
+    /// a relaunch, so the UI keeps a restart note visible from then on.
     @Published var screenRecordingNeedsRelaunch = false
+    /// Raised once, when the user has evidently just granted Screen
+    /// Recording in System Settings — the UI turns it into a restart prompt.
+    @Published var showRelaunchPrompt = false
     @Published var tunnelState: CloudflaredTunnelManager.TunnelState = .idle
+    @Published var shortCodeState: ShortCodeState = .off
     @Published var pingMs: Double?
     @Published var outgoingFps: Double = 0
     @Published var outgoingKbps: Double = 0
@@ -37,6 +41,12 @@ final class HostSession: ObservableObject {
     /// Whether we've already fired `CGRequestScreenCaptureAccess()` once
     /// this process launch — see `start(password:)`.
     private var hasRequestedScreenRecordingThisLaunch = false
+    private var relaunchPromptShown = false
+    private var grantWatchTimer: Timer?
+
+    private var claimToken = Rendezvous.makeToken()
+    private var claimTask: Task<Void, Never>?
+    private var renewTimer: Timer?
 
     private var statsTimer: Timer?
     private var pingTimer: Timer?
@@ -46,7 +56,10 @@ final class HostSession: ObservableObject {
     init() {
         tunnelManager.$state
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] state in self?.tunnelState = state }
+            .sink { [weak self] state in
+                self?.tunnelState = state
+                self?.claimShortCode(for: state)
+            }
             .store(in: &cancellables)
 
         server.onViewerConnected = { [weak self] in
@@ -110,25 +123,42 @@ final class HostSession: ObservableObject {
         permissions = PermissionsChecker.currentStatus()
         if permissions.screenRecording {
             screenRecordingNeedsRelaunch = false
+            stopWatchingForGrant()
+            return
+        }
+        guard hasRequestedScreenRecordingThisLaunch else { return }
+        screenRecordingNeedsRelaunch = true
+        if !relaunchPromptShown, PermissionsChecker.screenRecordingGrantedSinceLaunch() {
+            relaunchPromptShown = true
+            stopWatchingForGrant()
+            showRelaunchPrompt = true
+            NSApp.requestUserAttention(.informationalRequest)
         }
     }
 
     /// Screen Recording grants only take effect in a freshly launched
-    /// process — macOS doesn't propagate them into one that's already
-    /// running — so this re-launches the same `.app` and quits this
-    /// instance, offered once `screenRecordingNeedsRelaunch` is set.
+    /// process, so this starts the same `.app` again once this one has quit.
     func relaunchApp() {
-        let task = Process()
-        task.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        task.arguments = [Bundle.main.bundlePath]
-        try? task.run()
-        NSApp.terminate(nil)
+        AppRelauncher.relaunch()
     }
 
-    /// Fixed local bind port for the WebSocket server / tunnel forward target
-    /// — no longer user-configurable now that LAN connections are gone and
-    /// the viewer only ever reaches this over the Cloudflare Tunnel.
-    private static let port: UInt16 = 5900
+    /// The user usually grants access in System Settings while LiteDesk is
+    /// in the background, so poll until the grant shows up and prompt then.
+    private func startWatchingForGrant() {
+        guard grantWatchTimer == nil else { return }
+        grantWatchTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            self?.refreshPermissions()
+        }
+    }
+
+    private func stopWatchingForGrant() {
+        grantWatchTimer?.invalidate()
+        grantWatchTimer = nil
+    }
+
+    /// 0 lets the system pick a free loopback port; only the local
+    /// cloudflared connects to it, so a fixed port buys nothing.
+    private static let port: UInt16 = 0
 
     /// Starts hosting with a fresh PIN if not already running — called when
     /// the home screen appears, so an address is always ready to share
@@ -160,27 +190,32 @@ final class HostSession: ObservableObject {
             // So re-requesting here on every subsequent start() (e.g. every
             // "Yangi manzil" click) would just reopen the same dialog
             // forever. Ask once per launch, then point at a relaunch.
-            if hasRequestedScreenRecordingThisLaunch {
-                screenRecordingNeedsRelaunch = true
-            } else {
+            if !hasRequestedScreenRecordingThisLaunch {
                 hasRequestedScreenRecordingThisLaunch = true
                 PermissionsChecker.requestScreenRecordingAccess()
             }
+            screenRecordingNeedsRelaunch = true
+            startWatchingForGrant()
         }
         if !permissions.accessibility {
             PermissionsChecker.requestAccessibilityAccess()
         }
 
         do {
-            try server.start(port: port, password: password)
+            try server.start(port: port, password: password) { [weak self] boundPort in
+                DispatchQueue.main.async {
+                    guard let self, self.isRunning, self.pin == password else { return }
+                    self.tunnelManager.start(port: boundPort)
+                }
+            }
             isRunning = true
-            tunnelManager.start(port: port)
         } catch {
             errorMessage = error.localizedDescription
         }
     }
 
     func stop() {
+        releaseShortCode()
         capture.stop()
         server.stop()
         tunnelManager.stop()
@@ -202,28 +237,109 @@ final class HostSession: ObservableObject {
         server.declineConnection()
     }
 
-    /// The single code shared with the other side: "<PIN>-<tunnel subdomain,
-    /// without the shared .trycloudflare.com suffix>". `nil` until the
-    /// tunnel is actually up.
+    /// The code shared with the other side (see `ConnectionCode`): the
+    /// nine digits once the rendezvous Worker holds them, otherwise
+    /// "<digits>-<tunnel subdomain>". `nil` until the tunnel is up and the
+    /// claim has been answered.
     var connectionCode: String? {
         guard case let .running(url) = tunnelState else { return nil }
-        return Self.connectionCode(pin: pin, tunnelURL: url)
+        switch shortCodeState {
+        case .claimed: return ConnectionCode.formatShort(pin)
+        case .claiming: return nil
+        case .off, .unavailable: return Self.connectionCode(pin: pin, tunnelURL: url)
+        }
     }
 
     static func connectionCode(pin: String, tunnelURL: String) -> String {
-        var host = tunnelURL
-        for prefix in ["https://", "http://"] where host.hasPrefix(prefix) {
-            host.removeFirst(prefix.count)
-        }
-        host = host.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        var host = tunnelHost(from: tunnelURL)
         if host.hasSuffix(tunnelDomainSuffix) {
             host.removeLast(tunnelDomainSuffix.count)
         }
         return "\(pin)-\(host)"
     }
 
+    static func tunnelHost(from tunnelURL: String) -> String {
+        var host = tunnelURL
+        for prefix in ["https://", "http://"] where host.hasPrefix(prefix) {
+            host.removeFirst(prefix.count)
+        }
+        return host.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+    }
+
     private static func generatePin() -> String {
-        String(format: "%06d", Int.random(in: 100_000...999_999))
+        ConnectionCode.generateDigits()
+    }
+
+    // MARK: - Short code (rendezvous Worker)
+
+    enum ShortCodeState: Equatable {
+        case off, claiming, claimed, unavailable
+    }
+
+    private func claimShortCode(for state: CloudflaredTunnelManager.TunnelState) {
+        guard case let .running(url) = state else {
+            cancelShortCodeWork()
+            shortCodeState = .off
+            return
+        }
+        guard Rendezvous.isEnabled else {
+            shortCodeState = .off
+            return
+        }
+        cancelShortCodeWork()
+        shortCodeState = .claiming
+        claimToken = Rendezvous.makeToken()
+        let code = pin
+        let token = claimToken
+        let host = Self.tunnelHost(from: url)
+        claimTask = Task { @MainActor [weak self] in
+            let result = await Rendezvous.claim(code: code, tunnelHost: host, token: token)
+            self?.finishClaim(result, code: code, token: token)
+        }
+    }
+
+    private func finishClaim(_ result: Rendezvous.ClaimResult, code: String, token: String) {
+        guard isRunning, pin == code, claimToken == token else { return }
+        switch result {
+        case .claimed:
+            shortCodeState = .claimed
+            scheduleRenewal(code: code, token: token)
+        case .taken:
+            regenerate()
+        case .unavailable:
+            shortCodeState = .unavailable
+        }
+    }
+
+    private func scheduleRenewal(code: String, token: String) {
+        renewTimer?.invalidate()
+        renewTimer = Timer.scheduledTimer(withTimeInterval: Rendezvous.renewInterval, repeats: true) { [weak self] _ in
+            guard let self, case let .running(url) = self.tunnelState else { return }
+            let host = Self.tunnelHost(from: url)
+            Task { @MainActor [weak self] in
+                let result = await Rendezvous.claim(code: code, tunnelHost: host, token: token)
+                guard let self, self.isRunning, self.pin == code, self.claimToken == token else { return }
+                if result == .taken { self.regenerate() }
+            }
+        }
+    }
+
+    private func cancelShortCodeWork() {
+        claimTask?.cancel()
+        claimTask = nil
+        renewTimer?.invalidate()
+        renewTimer = nil
+    }
+
+    private func releaseShortCode() {
+        let wasClaimed = shortCodeState == .claimed
+        cancelShortCodeWork()
+        shortCodeState = .off
+        guard wasClaimed else { return }
+        let code = pin
+        let token = claimToken
+        claimToken = Rendezvous.makeToken()
+        Task { await Rendezvous.release(code: code, token: token) }
     }
 
     // MARK: - Live stats (ping / FPS / throughput while a viewer is connected)

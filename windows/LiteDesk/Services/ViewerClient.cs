@@ -1,4 +1,7 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -18,6 +21,9 @@ public sealed class ViewerClient
 {
     private ClientWebSocket? _socket;
     private CancellationTokenSource? _cts;
+    // Owns the connection the socket was upgraded from; disposed together
+    // with the socket rather than right after connecting.
+    private HttpMessageInvoker? _invoker;
 
     // ClientWebSocket allows only one outstanding SendAsync at a time; a
     // second concurrent call throws InvalidOperationException. MouseMove
@@ -37,30 +43,75 @@ public sealed class ViewerClient
 
     public bool IsConnected => _socket?.State == WebSocketState.Open;
 
+    // A freshly created tunnel can need ~30s before its name resolves
+    // everywhere and the edge routes to it; keep retrying that long.
+    private static readonly TimeSpan ConnectWindow = TimeSpan.FromSeconds(45);
+    private static readonly TimeSpan AttemptTimeout = TimeSpan.FromSeconds(8);
+
     // Builds a `wss://` URL with no explicit port — Cloudflare terminates
     // TLS at its edge on the implicit 443, and `host` is a Cloudflare Tunnel
     // hostname like "xxxx.trycloudflare.com".
+    //
+    // Attempts alternate between the system resolver and a DNS-over-HTTPS
+    // lookup (PublicDns). The system resolver is what failed before: asked
+    // before the new tunnel name existed, Windows' DNS cache and the ISP
+    // resolver keep answering NXDOMAIN for minutes ("Unable to connect to
+    // the remote server"). The DoH path connects to the resolved edge IP
+    // directly; TLS SNI and the Host header still carry the tunnel name.
     public async Task<(bool Success, string? Error, int Width, int Height)> ConnectAsync(
         string host, string password)
     {
         Disconnect();
 
-        var socket = new ClientWebSocket();
-        var cts = new CancellationTokenSource();
+        var uri = new Uri($"wss://{host}/");
+        DateTime deadline = DateTime.UtcNow + ConnectWindow;
+        ClientWebSocket? socket = null;
+        HttpMessageInvoker? socketInvoker = null;
+        string lastError = "Ulanib bo'lmadi";
 
-        try
+        for (int attempt = 0; socket is null; attempt++)
         {
-            await socket.ConnectAsync(new Uri($"wss://{host}/"), cts.Token).ConfigureAwait(false);
+            if (attempt > 0)
+            {
+                if (DateTime.UtcNow >= deadline) return (false, lastError, 0, 0);
+                if (attempt > 1) await Task.Delay(1500).ConfigureAwait(false);
+            }
+
+            IPAddress[]? pinned = null;
+            if (attempt % 2 == 1)
+            {
+                var (outcome, addresses) = await PublicDns.ResolveIPv4Async(host).ConfigureAwait(false);
+                if (outcome != PublicDns.Outcome.Resolved)
+                {
+                    lastError = "Manzil topilmadi (DNS)";
+                    continue;
+                }
+                pinned = addresses;
+            }
+
+            var candidate = new ClientWebSocket();
+            using var attemptCts = new CancellationTokenSource(AttemptTimeout);
+            HttpMessageInvoker invoker = CreateInvoker(pinned);
+            try
+            {
+                await candidate.ConnectAsync(uri, invoker, attemptCts.Token).ConfigureAwait(false);
+                socket = candidate;
+                socketInvoker = invoker;
+            }
+            catch (Exception ex)
+            {
+                candidate.Dispose();
+                invoker.Dispose();
+                lastError = DescribeError(ex);
+                DebugLog($"CONNECT attempt {attempt} ({(pinned is null ? "system dns" : "doh")}) failed: {lastError}");
+            }
         }
-        catch (Exception ex)
-        {
-            socket.Dispose();
-            cts.Dispose();
-            return (false, ex.Message, 0, 0);
-        }
+
+        var cts = new CancellationTokenSource();
 
         _socket = socket;
         _cts = cts;
+        _invoker = socketInvoker;
 
         try
         {
@@ -94,6 +145,50 @@ public sealed class ViewerClient
         }
     }
 
+    // `pinned` = addresses to connect to instead of resolving the host name.
+    private static HttpMessageInvoker CreateInvoker(IPAddress[]? pinned)
+    {
+        var handler = new SocketsHttpHandler
+        {
+            ConnectTimeout = AttemptTimeout,
+            ConnectCallback = async (context, ct) =>
+            {
+                var tcp = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+                try
+                {
+                    if (pinned is { Length: > 0 })
+                    {
+                        await tcp.ConnectAsync(pinned, context.DnsEndPoint.Port, ct).ConfigureAwait(false);
+                    }
+                    else
+                    {
+                        await tcp.ConnectAsync(context.DnsEndPoint, ct).ConfigureAwait(false);
+                    }
+                    return new NetworkStream(tcp, ownsSocket: true);
+                }
+                catch
+                {
+                    tcp.Dispose();
+                    throw;
+                }
+            },
+        };
+        return new HttpMessageInvoker(handler, disposeHandler: true);
+    }
+
+    // "Unable to connect to the remote server" alone hides the actual cause
+    // (DNS, refused, TLS, HTTP 530 from a tunnel that isn't routable yet).
+    private static string DescribeError(Exception ex)
+    {
+        if (ex is OperationCanceledException) return "Ulanib bo'lmadi (vaqt tugadi)";
+        var parts = new List<string>();
+        for (Exception? e = ex; e is not null; e = e.InnerException)
+        {
+            if (!parts.Contains(e.Message)) parts.Add(e.Message);
+        }
+        return string.Join(" — ", parts);
+    }
+
     public void Disconnect()
     {
         _cts?.Cancel();
@@ -103,6 +198,8 @@ public sealed class ViewerClient
         try { _socket?.Abort(); } catch { /* ignore */ }
         _socket?.Dispose();
         _socket = null;
+        _invoker?.Dispose();
+        _invoker = null;
     }
 
     // Sends mouse-move/down/up/scroll messages while connected; driven by
@@ -161,6 +258,33 @@ public sealed class ViewerClient
         }
     }
 
+    // Tells the host this frame arrived so it can send the next one (see
+    // HostServer's flow control). Kept off SendMouseEventAsync's debug log:
+    // it fires once per frame.
+    private static readonly byte[] FrameAckJson =
+        Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new FrameAckMessage()));
+
+    private async Task SendFrameAckAsync(ClientWebSocket socket)
+    {
+        await _sendLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (socket.State == WebSocketState.Open)
+            {
+                await socket.SendAsync(FrameAckJson, WebSocketMessageType.Text, true, CancellationToken.None)
+                    .ConfigureAwait(false);
+            }
+        }
+        catch
+        {
+            // Connection closing; the receive loop raises ConnectionClosed.
+        }
+        finally
+        {
+            _sendLock.Release();
+        }
+    }
+
     private static async Task<string?> ReceiveOneTextMessageAsync(ClientWebSocket socket, CancellationToken ct)
     {
         var buffer = new ArraySegment<byte>(new byte[64 * 1024]);
@@ -203,6 +327,7 @@ public sealed class ViewerClient
                 if (messageType == WebSocketMessageType.Binary)
                 {
                     FrameReceived?.Invoke(ms.ToArray());
+                    _ = SendFrameAckAsync(socket);
                 }
                 else if (messageType == WebSocketMessageType.Text)
                 {
