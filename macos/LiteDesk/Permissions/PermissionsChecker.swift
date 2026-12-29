@@ -42,6 +42,34 @@ enum PermissionsChecker {
         }
     }
 
+    private static let staleGrantsResetKey = "didResetStalePermissionGrants"
+
+    /// Builds up to 0.1.x were ad-hoc signed, so their grants are pinned to
+    /// that build's cdhash. A Developer ID build no longer matches them, yet
+    /// System Settings keeps showing the toggle on and the request prompt
+    /// keeps coming back. Clearing LiteDesk's own entries once makes macOS
+    /// store fresh grants tied to the stable Developer ID requirement.
+    static func resetStaleGrantsOnce() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: staleGrantsResetKey),
+              Bundle.main.bundlePath.hasSuffix(".app"),
+              let bundleID = Bundle.main.bundleIdentifier else { return }
+        defaults.set(true, forKey: staleGrantsResetKey)
+
+        var services: [String] = []
+        if !hasScreenRecordingAccess() { services.append("ScreenCapture") }
+        if !hasAccessibilityAccess() { services.append("Accessibility") }
+        for service in services {
+            let task = Process()
+            task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+            task.arguments = ["reset", service, bundleID]
+            task.standardOutput = FileHandle.nullDevice
+            task.standardError = FileHandle.nullDevice
+            guard (try? task.run()) != nil else { continue }
+            task.waitUntilExit()
+        }
+    }
+
     static func hasAccessibilityAccess() -> Bool {
         AXIsProcessTrusted()
     }

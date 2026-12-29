@@ -32,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if AppMover.needsMove {
             showInstallWindow()
         } else {
+            PermissionsChecker.resetStaleGrantsOnce()
             showMainWindow()
         }
     }
